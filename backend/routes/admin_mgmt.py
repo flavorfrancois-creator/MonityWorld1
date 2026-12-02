@@ -249,6 +249,7 @@ async def set_admin_invitation_password(token: str, password: str = Body(..., em
         "account_number": gen_account(),
         "referral_code": gen_ref(record["email"]),
         "created_at": now_iso(),
+        "password_changed_at": now_iso(),
         "onboarding_complete": False,
         "onboarding_stage": "personal_info",
         **admin_data,

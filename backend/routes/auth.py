@@ -104,7 +104,12 @@ def hash_pw(p: str) -> str:
     return bcrypt.hashpw(p.encode(), bcrypt.gensalt()).decode()
 
 def verify_pw(p: str, h: str) -> bool:
-    return bcrypt.checkpw(p.encode(), h.encode())
+    if not h:
+        return False
+    try:
+        return bcrypt.checkpw(p.encode(), h.encode())
+    except (TypeError, ValueError):
+        return False
 
 def gen_otp():
     return ''.join(random.choices(string.digits, k=6))

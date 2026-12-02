@@ -14,6 +14,7 @@ import string
 import uuid
 import base64
 import secrets
+import re
 import smtplib
 from email.message import EmailMessage
 from pathlib import Path
@@ -108,7 +109,13 @@ from config.countries import get_country_config, get_default_currencies, get_vir
 # === UTILS ===
 def gen_id(): return str(uuid.uuid4())
 def hash_pw(p: str) -> str: return bcrypt.hashpw(p.encode(), bcrypt.gensalt()).decode()
-def verify_pw(p: str, h: str) -> bool: return bcrypt.checkpw(p.encode(), h.encode())
+def verify_pw(p: str, h: str) -> bool:
+    if not h:
+        return False
+    try:
+        return bcrypt.checkpw(p.encode(), h.encode())
+    except (TypeError, ValueError):
+        return False
 def gen_otp(): return ''.join(random.choices(string.digits, k=6))
 def gen_account(): return ''.join(random.choices(string.digits, k=10))
 def gen_ref(name): return name[:3].upper() + ''.join(random.choices(string.ascii_uppercase + string.digits, k=5))
@@ -1517,9 +1524,14 @@ async def admin_login(req: LoginReq):
     """Login for admin/manager roles ONLY"""
     user = None
     if req.phone:
-        user = await db.users.find_one({"phone": req.phone, "role": {"$in": NON_CLIENT_ROLES}})
+        phone = req.phone.strip()
+        user = await db.users.find_one({"phone": phone, "role": {"$in": NON_CLIENT_ROLES}})
     elif req.email:
-        user = await db.users.find_one({"email": req.email.lower()})
+        email = req.email.strip()
+        user = await db.users.find_one({
+            "email": {"$regex": f"^{re.escape(email)}$", "$options": "i"},
+            "role": {"$in": NON_CLIENT_ROLES},
+        })
     
     if not user or not verify_pw(req.password, user.get("password", "")):
         raise HTTPException(401, "Identifiants incorrects")

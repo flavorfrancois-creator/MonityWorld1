@@ -42,7 +42,13 @@ logger = logging.getLogger(__name__)
 # --- Shared utility functions ---
 def gen_id(): return str(uuid.uuid4())
 def hash_pw(p: str) -> str: return bcrypt.hashpw(p.encode(), bcrypt.gensalt()).decode()
-def verify_pw(p: str, h: str) -> bool: return bcrypt.checkpw(p.encode(), h.encode())
+def verify_pw(p: str, h: str) -> bool:
+    if not h:
+        return False
+    try:
+        return bcrypt.checkpw(p.encode(), h.encode())
+    except (TypeError, ValueError):
+        return False
 def gen_otp(): return ''.join(random.choices(string.digits, k=6))
 def gen_account(): return ''.join(random.choices(string.digits, k=10))
 def gen_ref(name): return name[:3].upper() + ''.join(random.choices(string.ascii_uppercase + string.digits, k=5))
