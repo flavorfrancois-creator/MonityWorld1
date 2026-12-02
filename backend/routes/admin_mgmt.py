@@ -13,7 +13,7 @@ from email.message import EmailMessage
 from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel
 from typing import Optional, List
-from fastapi import APIRouter, Body, HTTPException, Depends, Query, UploadFile, File, Request
+from fastapi import APIRouter, Body, Form, HTTPException, Depends, Query, UploadFile, File, Request
 from fastapi.responses import JSONResponse
 from database import (
     db, get_current_user, get_admin, get_admin_with_kyc,
