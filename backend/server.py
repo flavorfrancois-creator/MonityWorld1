@@ -5687,6 +5687,23 @@ async def health_check():
     return {"status": "ok"}
 
 
+@app.get("/api/health")
+async def api_health_check():
+    """Diagnostic: startup state and database connectivity."""
+    db_ok, db_error = True, None
+    try:
+        await asyncio.wait_for(client.admin.command("ping"), timeout=5)
+    except Exception as e:
+        db_ok, db_error = False, f"{type(e).__name__}: {str(e)[:200]}"
+    return {
+        "status": "ok",
+        "startup": getattr(app.state, "startup_status", "unknown"),
+        "startup_error": getattr(app.state, "startup_error", None),
+        "database": db_ok,
+        "database_error": db_error,
+    }
+
+
 @api_router.get("/system/sync")
 async def system_sync(u=Depends(get_current_user)):
     """Lightweight periodic synchronization check for connected frontends."""
@@ -5799,6 +5816,23 @@ COUNTRIES_SEED = [
 
 @app.on_event("startup")
 async def startup():
+    """Serve HTTP immediately; run DB seeding/migrations in the background."""
+    app.state.startup_status = "running"
+    app.state.startup_error = None
+
+    async def _runner():
+        try:
+            await _startup_tasks()
+            app.state.startup_status = "done"
+        except Exception as e:
+            app.state.startup_status = "failed"
+            app.state.startup_error = f"{type(e).__name__}: {str(e)[:300]}"
+            logger.exception("Startup tasks failed")
+
+    app.state.startup_task = asyncio.create_task(_runner())
+
+
+async def _startup_tasks():
     # Merchant functionality now lives in the independent merchant1 app.
     # Remove legacy merchant records and collections from this application.
     merchant_users = await db.users.find({"role": "merchant"}, {"id": 1, "_id": 0}).to_list(10000)
