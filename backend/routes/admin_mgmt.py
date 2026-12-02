@@ -37,6 +37,7 @@ from utils.auth import KYC_REQUIRED_OPERATIONS
 from models.schemas import (
     AdminCreateReqV2, AdminPermissionsUpdateReq, AdminSuspendReq, UserSuspendReq,
     AdminRegistrationStartReq, AdminRegistrationVerifyReq, AdminRegistrationCompleteReq,
+    AdminInvitationCreateReq,
 )
 from utils.whatsapp import send_whatsapp_otp
 
@@ -76,6 +77,289 @@ async def _send_admin_email_otp(email: str, otp: str, country_code: str = None):
     subject = "Monity World - Code de confirmation administrateur"
     body = f"Votre code de confirmation administrateur est : {otp}\n\nCe code expire dans 10 minutes."
     await send_email(email, subject, body, country_code)
+
+
+@router.post("/administrators/invitations")
+async def create_admin_invitation(req: AdminInvitationCreateReq, adm=Depends(get_admin)):
+    """Create a 3-day onboarding invitation without creating the administrator account yet."""
+    check_function_management_access(adm, "admins.create")
+    check_can_create_role(adm, req.role)
+    country = await db.countries.find_one({"code": req.country.upper()}, {"_id": 0})
+    if not country:
+        raise HTTPException(400, "Pays de résidence invalide")
+    email = req.email.lower().strip()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(400, "Cette adresse mail est déjà utilisée")
+    for permission in req.permissions:
+        if permission not in PERMISSIONS:
+            raise HTTPException(400, f"Permission invalide: {permission}")
+        if not is_original_primary_admin(adm) and permission not in get_user_permissions(adm):
+            raise HTTPException(403, f"Vous ne pouvez pas accorder la permission: {permission}")
+
+    token = secrets.token_urlsafe(32)
+    expires = datetime.now(timezone.utc) + timedelta(days=3)
+    record = {
+        "id": gen_id(),
+        "token": token,
+        "email": email,
+        "country": req.country.upper(),
+        "role": req.role,
+        "permissions": req.permissions,
+        "assigned_countries": [req.country.upper()],
+        "can_create_roles": req.can_create_roles,
+        "can_suspend_roles": req.can_suspend_roles,
+        "created_by_admin_id": adm["id"],
+        "created_by_admin_name": adm.get("name"),
+        "created_at": now_iso(),
+        "expires_at": expires.isoformat(),
+        "used": False,
+        "onboarding_stage": "phone",
+    }
+    await db.admin_invitations.insert_one(record)
+
+    base_url = os.getenv("PUBLIC_APP_URL", "https://monityworld.win").rstrip("/")
+    invitation_url = f"{base_url}/admin/onboarding?token={token}"
+    subject = "Monity World - Invitation à créer votre compte administrateur"
+    body = (
+        "Vous avez été ajouté comme administrateur sur Monity World.\n\n"
+        f"Cliquez sur ce lien dans les 3 jours pour finaliser votre compte :\n{invitation_url}\n\n"
+        "Ce lien devient invalide dès que votre mot de passe est enregistré."
+    )
+    try:
+        from utils.email import send_email
+        await send_email(email, subject, body, req.country.upper())
+    except Exception as exc:
+        await db.admin_invitations.delete_one({"id": record["id"]})
+        logger.error("Admin invitation email failed: %s", exc)
+        raise HTTPException(503, "Impossible d'envoyer l'e-mail d'invitation")
+    return {"message": "Lien d'inscription envoyé", "expires_in": 259200}
+
+
+async def _get_live_admin_invitation(token: str):
+    record = await db.admin_invitations.find_one({"token": token})
+    if not record:
+        raise HTTPException(404, "Lien d'inscription introuvable")
+    if record.get("used"):
+        raise HTTPException(410, "Ce lien n'est plus valide")
+    expires_at = datetime.fromisoformat(record["expires_at"])
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(410, "Ce lien d'inscription a expiré")
+    return record
+
+
+@router.get("/administrators/invitations/{token}")
+async def get_admin_invitation(token: str):
+    record = await _get_live_admin_invitation(token)
+    return {
+        "email": record["email"],
+        "country": record["country"],
+        "role": record["role"],
+        "expires_at": record["expires_at"],
+        "stage": record.get("onboarding_stage", "phone"),
+    }
+
+
+@router.get("/onboarding/resume")
+async def resume_admin_onboarding(adm=Depends(get_admin)):
+    if adm.get("onboarding_complete") is True:
+        return {"complete": True}
+    record = await db.admin_invitations.find_one({"user_id": adm["id"]})
+    if not record:
+        raise HTTPException(404, "Aucun enregistrement à reprendre")
+    return {
+        "complete": False,
+        "token": record["token"],
+        "continuation_token": record["continuation_token"],
+        "stage": record.get("onboarding_stage", "personal_info"),
+    }
+
+
+@router.post("/administrators/invitations/{token}/send-otp")
+async def send_admin_invitation_otp(token: str, phone: str = Body(..., embed=True)):
+    record = await _get_live_admin_invitation(token)
+    country = await db.countries.find_one({"code": record["country"]}, {"_id": 0})
+    dial_code = country.get("dial_code") if country else None
+    if dial_code and not phone.startswith(dial_code):
+        raise HTTPException(400, f"Le numéro doit commencer par {dial_code}")
+    if await db.users.find_one({"phone": phone, "role": {"$in": ADMIN_ROLES_LOCAL}}):
+        raise HTTPException(400, "Ce numéro de téléphone est déjà utilisé par un administrateur")
+    otp = str(random.randint(100000, 999999))
+    await db.admin_invitations.update_one({"id": record["id"]}, {"$set": {
+        "phone": phone,
+        "phone_otp": hash_pw(otp),
+        "phone_otp_expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+    }})
+    result = await send_whatsapp_otp(phone, otp, country_code=record["country"])
+    if not result.get("success"):
+        raise HTTPException(503, f"Impossible d'envoyer le code WhatsApp/SMS: {result.get('error', 'envoi échoué')}")
+    return {"message": "Code envoyé", "expires_in": 600}
+
+
+@router.post("/administrators/invitations/{token}/verify-otp")
+async def verify_admin_invitation_otp(token: str, otp: str = Body(..., embed=True)):
+    record = await _get_live_admin_invitation(token)
+    expires = record.get("phone_otp_expires_at")
+    if not record.get("phone") or not record.get("phone_otp") or not expires:
+        raise HTTPException(400, "Demandez d'abord un code")
+    if datetime.fromisoformat(expires) < datetime.now(timezone.utc):
+        raise HTTPException(400, "Le code a expiré")
+    if not verify_pw(otp, record["phone_otp"]):
+        raise HTTPException(400, "Code OTP incorrect")
+    continuation_token = secrets.token_urlsafe(32)
+    await db.admin_invitations.update_one({"id": record["id"]}, {"$set": {
+        "phone_verified": True,
+        "continuation_token": continuation_token,
+        "onboarding_stage": "password",
+    }})
+    return {"continuation_token": continuation_token}
+
+
+@router.post("/administrators/invitations/{token}/password")
+async def set_admin_invitation_password(token: str, password: str = Body(..., embed=True), continuation_token: str = Body(..., embed=True)):
+    record = await _get_live_admin_invitation(token)
+    if not record.get("phone_verified") or record.get("continuation_token") != continuation_token:
+        raise HTTPException(400, "Vérification du téléphone requise")
+    if len(password) < 8:
+        raise HTTPException(400, "Le mot de passe doit contenir au moins 8 caractères")
+    if await db.users.find_one({"email": record["email"]}) or await db.users.find_one({"phone": record["phone"], "role": {"$in": ADMIN_ROLES_LOCAL}}):
+        raise HTTPException(400, "Le téléphone ou l'adresse mail est déjà utilisé")
+
+    uid = gen_id()
+    admin_data = get_default_admin_data()
+    admin_data.update({
+        "permissions": record["permissions"],
+        "assigned_countries": record["assigned_countries"],
+        "can_create_roles": record["can_create_roles"],
+        "can_suspend_roles": record["can_suspend_roles"],
+        "created_by_admin_id": record["created_by_admin_id"],
+        "created_by_admin_name": record["created_by_admin_name"],
+    })
+    await db.users.insert_one({
+        "id": uid,
+        "phone": record["phone"],
+        "name": "",
+        "email": record["email"],
+        "password": hash_pw(password),
+        "role": record["role"],
+        "country": record["country"],
+        "language": "fr",
+        "is_active": True,
+        "is_verified": True,
+        "kyc_status": "pending",
+        "account_number": gen_account(),
+        "referral_code": gen_ref(record["email"]),
+        "created_at": now_iso(),
+        "onboarding_complete": False,
+        "onboarding_stage": "personal_info",
+        **admin_data,
+    })
+    await db.admin_invitations.update_one({"id": record["id"]}, {"$set": {
+        "used": True,
+        "user_id": uid,
+        "onboarding_stage": "personal_info",
+    }})
+    return {"message": "Mot de passe enregistré", "user_id": uid, "continuation_token": continuation_token}
+
+
+@router.post("/administrators/invitations/{token}/personal-info")
+async def save_admin_invitation_personal_info(token: str, data: dict = Body(...)):
+    record = await db.admin_invitations.find_one({"token": token})
+    if not record or not record.get("used") or not record.get("continuation_token"):
+        raise HTTPException(400, "Le mot de passe doit être enregistré d'abord")
+    if data.get("continuation_token") != record["continuation_token"]:
+        raise HTTPException(403, "Session d'inscription invalide")
+    required = ["last_name", "first_name", "date_of_birth", "place_of_birth", "residence_address"]
+    if any(not str(data.get(key, "")).strip() for key in required):
+        raise HTTPException(400, "Nom, prénom, date de naissance, lieu de naissance et adresse sont obligatoires")
+    personal_info = {
+        "last_name": data["last_name"].strip(),
+        "first_name": data["first_name"].strip(),
+        "date_of_birth": data["date_of_birth"].strip(),
+        "place_of_birth": data["place_of_birth"].strip(),
+        "residence_address": data["residence_address"].strip(),
+        "submitted_at": now_iso(),
+    }
+    full_name = f"{personal_info['last_name']} {personal_info['first_name']}".strip()
+    await db.users.update_one({"id": record["user_id"]}, {"$set": {
+        "name": full_name,
+        "kyc_personal_info": personal_info,
+        "kyc_personal_info_submitted": True,
+        "date_of_birth": personal_info["date_of_birth"],
+        "place_of_birth": personal_info["place_of_birth"],
+        "onboarding_stage": "document",
+    }})
+    await db.admin_invitations.update_one({"id": record["id"]}, {"$set": {"onboarding_stage": "document"}})
+    return {"message": "Informations personnelles enregistrées"}
+
+
+@router.post("/administrators/invitations/{token}/document")
+async def upload_admin_invitation_document(
+    token: str,
+    document_type: str = Form(...),
+    side: str = Form(...),
+    file: UploadFile = File(...),
+    continuation_token: str = Form(...),
+):
+    record = await db.admin_invitations.find_one({"token": token})
+    if not record or not record.get("used") or not record.get("user_id"):
+        raise HTTPException(400, "Onboarding invalide")
+    if continuation_token != record.get("continuation_token"):
+        raise HTTPException(403, "Session d'inscription invalide")
+    allowed_types = {
+        "national_id": {"name": "Carte nationale d'identité", "requires_back": True},
+        "passport": {"name": "Passeport", "requires_back": False},
+        "voter_card": {"name": "Carte d'électeur", "requires_back": True},
+        "health_card": {"name": "Carte santé", "requires_back": True},
+    }
+    if document_type not in allowed_types:
+        raise HTTPException(400, "Type de document invalide")
+    if side not in ("front", "back"):
+        raise HTTPException(400, "Côté invalide")
+    if side == "back" and not allowed_types[document_type]["requires_back"]:
+        raise HTTPException(400, "Ce document ne nécessite pas de verso")
+    if file.content_type not in ("image/jpeg", "image/png", "image/webp", "application/pdf"):
+        raise HTTPException(400, "Format non supporté")
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(400, "Le fichier ne doit pas dépasser 5 Mo")
+
+    from utils.storage import upload_file as storage_upload
+    storage_path = storage_upload(record["user_id"], content, file.filename, file.content_type or "image/jpeg", "kyc")
+    user = await db.users.find_one({"id": record["user_id"]})
+    existing = [d for d in (user.get("kyc_documents", []) if user else []) if not (
+        d.get("document_type") == document_type and d.get("side") == side
+    )]
+    doc = {
+        "id": gen_id(),
+        "document_type": document_type,
+        "document_name": allowed_types[document_type]["name"],
+        "side": side,
+        "side_label": "Recto" if side == "front" else "Verso",
+        "storage_path": storage_path,
+        "original_filename": file.filename,
+        "file_path": f"/api/files/{storage_path}",
+        "file_size": len(content),
+        "content_type": file.content_type,
+        "uploaded_at": now_iso(),
+    }
+    existing.append(doc)
+    has_front = any(d.get("document_type") == document_type and d.get("side") == "front" for d in existing)
+    has_back = any(d.get("document_type") == document_type and d.get("side") == "back" for d in existing)
+    complete = has_front and (has_back or not allowed_types[document_type]["requires_back"])
+    await db.users.update_one({"id": record["user_id"]}, {"$set": {
+        "kyc_documents": existing,
+        "kyc_document_type": document_type,
+        "kyc_document_name": allowed_types[document_type]["name"],
+        "kyc_status": "submitted" if complete else "incomplete",
+        "kyc_submitted_at": now_iso() if complete else user.get("kyc_submitted_at") if user else None,
+        "onboarding_complete": complete,
+        "onboarding_stage": "complete" if complete else "document",
+    }})
+    await db.admin_invitations.update_one({"id": record["id"]}, {"$set": {
+        "onboarding_complete": complete,
+        "onboarding_stage": "complete" if complete else "document",
+    }})
+    return {"message": "Document enregistré", "complete": complete}
 
 
 @router.post("/administrators/registration/start")

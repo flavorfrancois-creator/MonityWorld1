@@ -777,6 +777,15 @@ class AdminRegistrationCompleteReq(BaseModel):
     can_suspend_roles: List[str] = []
 
 
+class AdminInvitationCreateReq(BaseModel):
+    country: str
+    email: str
+    role: str = "admin"
+    permissions: List[str] = []
+    can_create_roles: List[str] = []
+    can_suspend_roles: List[str] = []
+
+
 class AdminPermissionsUpdateReq(BaseModel):
     permissions: List[str] = []
     assigned_countries: List[str] = []

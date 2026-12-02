@@ -26,6 +26,7 @@ import PayLink from './pages/PayLink';
 import ManagedAccounts from './pages/ManagedAccounts';
 import SecurityPage from './pages/SecurityPage';
 import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminOnboarding from './pages/admin/AdminOnboarding';
 import AdminKYC from './pages/admin/AdminKYC';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminTransactions from './pages/admin/AdminTransactions';
@@ -77,6 +78,7 @@ function AdminRoute({ children }) {
   if (loading) return <div className="min-h-screen bg-background flex items-center justify-center"><div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>;
   if (!isAuthenticated) return <Navigate to="/admin/login" replace />;
   if (!['admin', 'manager', 'primary_admin', 'secondary_primary_admin'].includes(user?.role)) return <Navigate to="/dashboard" replace />;
+  if (user?.onboarding_complete === false) return <Navigate to="/admin/onboarding" replace />;
   return children;
 }
 
@@ -108,6 +110,7 @@ function AppRoutes() {
       <Route path="/pay/:linkCode" element={<PayLink />} />
       <Route path="/ecommerce/:linkCode" element={<EcommercePayPage />} />
       {/* Admin Routes */}
+      <Route path="/admin/onboarding" element={<AdminOnboarding />} />
       <Route path="/admin" element={<AdminRoute><AdminLayout><AdminDashboard /></AdminLayout></AdminRoute>} />
       <Route path="/admin/kyc" element={<AdminRoute><AdminLayout><AdminKYC /></AdminLayout></AdminRoute>} />
       <Route path="/admin/kyc-dashboard" element={<AdminRoute><AdminLayout><AdminKYCDashboard /></AdminLayout></AdminRoute>} />

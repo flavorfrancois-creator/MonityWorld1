@@ -353,51 +353,24 @@ function CreateAdminDialog({ open, onClose, permissionsData, myPermissions, onSu
   const handleSubmit = async () => {
     setProcessing(true);
     try {
-      if (registrationStep === 1) {
-        if (!form.country || !form.phone || !form.email) {
-          toast.error('Pays, numéro de téléphone et adresse mail sont obligatoires');
-          return;
-        }
-        const result = await API.post('/admin/administrators/registration/start', {
-          country: form.country, phone: form.phone, email: form.email
-        }, { timeout: 120000 });
-        setVerificationId(result.data.verification_id);
-        setRegistrationStep(2);
-        toast.success('Deux codes OTP ont été envoyés');
+      if (!form.country || !form.email) {
+        toast.error('Pays et adresse mail sont obligatoires');
         return;
       }
-      if (registrationStep === 2) {
-        const result = await API.post('/admin/administrators/registration/verify', {
-          verification_id: verificationId, phone_otp: phoneOtp, email_otp: emailOtp
-        });
-        setVerificationToken(result.data.verification_token);
-        setRegistrationStep(3);
-        toast.success('Coordonnées confirmées');
-        return;
-      }
-      if (!form.name || !form.date_of_birth || !form.place_of_birth || !form.password) {
-        toast.error('Nom, date et lieu de naissance, et mot de passe sont obligatoires');
-        return;
-      }
-      await API.post('/admin/administrators/registration/complete', {
-        verification_token: verificationToken,
-        name: form.name,
-        date_of_birth: form.date_of_birth,
-        place_of_birth: form.place_of_birth,
-        password: form.password,
+      await API.post('/admin/administrators/invitations', {
+        country: form.country,
+        email: form.email,
         role: form.role,
-        assigned_countries: form.assigned_countries,
         permissions: form.permissions,
         can_create_roles: form.can_create_roles,
         can_suspend_roles: form.can_suspend_roles
       });
-      toast.success('Administrateur créé avec succès');
+      toast.success('Lien d\'invitation envoyé par e-mail');
       setForm({
         phone: '', name: '', email: '', password: '', date_of_birth: '', place_of_birth: '',
         role: 'admin', country: 'CD', assigned_countries: [],
         permissions: [], can_create_roles: [], can_suspend_roles: []
       });
-      setRegistrationStep(1); setVerificationId(''); setPhoneOtp(''); setEmailOtp(''); setVerificationToken('');
       onSuccess();
     } catch (e) {
       toast.error(e.response?.data?.detail || 'Erreur lors de la création');
@@ -463,24 +436,15 @@ function CreateAdminDialog({ open, onClose, permissionsData, myPermissions, onSu
           </TabsList>
 
           <TabsContent value="info" className="space-y-4 mt-4">
-            {registrationStep < 3 && (
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium">Pays de résidence *</label>
                 <select value={form.country} onChange={e => {
                   const country = countries.find(c => c.code === e.target.value);
-                  setForm(f => ({ ...f, country: e.target.value, phone: country?.dial_code || '' }));
+                  setForm(f => ({ ...f, country: e.target.value }));
                 }} className="w-full h-10 px-3 rounded-md bg-secondary border border-border text-foreground">
                   {countries.map(country => <option key={country.code} value={country.code}>{country.name}</option>)}
                 </select>
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Numéro de téléphone *</label>
-                <Input
-                  value={form.phone}
-                  onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
-                  placeholder="+243..."
-                />
               </div>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Adresse mail *</label>
@@ -492,31 +456,9 @@ function CreateAdminDialog({ open, onClose, permissionsData, myPermissions, onSu
                 />
               </div>
             </div>
-            )}
-            {registrationStep === 2 && (
-              <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">Confirmez le code reçu par WhatsApp/SMS et celui reçu par email.</p>
-                <Input value={phoneOtp} onChange={e => setPhoneOtp(e.target.value)} placeholder="OTP téléphone" />
-                <Input value={emailOtp} onChange={e => setEmailOtp(e.target.value)} placeholder="OTP email" />
-              </div>
-            )}
-            {registrationStep === 3 && (
-              <>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2"><label className="text-sm font-medium">Nom complet *</label><Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-                  <div className="space-y-2"><label className="text-sm font-medium">Date de naissance *</label><Input type="date" value={form.date_of_birth} onChange={e => setForm(f => ({ ...f, date_of_birth: e.target.value }))} /></div>
-                  <div className="space-y-2"><label className="text-sm font-medium">Lieu de naissance *</label><Input value={form.place_of_birth} onChange={e => setForm(f => ({ ...f, place_of_birth: e.target.value }))} /></div>
-                  <div className="space-y-2"><label className="text-sm font-medium">Mot de passe *</label><Input type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} /></div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">État de fonctionnement</label>
-                  <p className="text-xs text-muted-foreground">
-                    Cette Fonction est limitée au pays de résidence sélectionné : <strong>{form.country}</strong>.
-                  </p>
-                </div>
-              </>
-            )}
+            <p className="text-xs text-muted-foreground">
+              Un lien valide pendant 3 jours sera envoyé à cette adresse. Le compte sera finalisé par l'administrateur invité.
+            </p>
           </TabsContent>
 
           <TabsContent value="permissions" className="mt-4">
@@ -614,7 +556,7 @@ function CreateAdminDialog({ open, onClose, permissionsData, myPermissions, onSu
           </DialogClose>
           <Button onClick={handleSubmit} disabled={processing}>
             {processing ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Plus size={14} className="mr-2" />}
-            {registrationStep === 1 ? 'Envoyer les OTP' : registrationStep === 2 ? 'Confirmer les OTP' : 'Créer'}
+            Envoyer le lien
           </Button>
         </DialogFooter>
       </DialogContent>
