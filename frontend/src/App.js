@@ -78,7 +78,7 @@ function AdminRoute({ children }) {
   if (loading) return <div className="min-h-screen bg-background flex items-center justify-center"><div className="w-10 h-10 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>;
   if (!isAuthenticated) return <Navigate to="/admin/login" replace />;
   if (!['admin', 'manager', 'primary_admin', 'secondary_primary_admin'].includes(user?.role)) return <Navigate to="/dashboard" replace />;
-  if (user?.onboarding_complete === false) return <Navigate to="/admin/onboarding" replace />;
+  if (user?.onboarding_complete === false && user?.kyc_status !== 'approved') return <Navigate to="/admin/onboarding" replace />;
   return children;
 }
 

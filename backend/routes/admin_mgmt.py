@@ -161,11 +161,19 @@ async def get_admin_invitation(token: str):
 
 @router.get("/onboarding/resume")
 async def resume_admin_onboarding(adm=Depends(get_admin)):
-    if adm.get("onboarding_complete") is True:
+    if adm.get("onboarding_complete") is True or (
+        adm.get("kyc_status") == "approved" and not adm.get("kyc_restarted_at")
+    ):
         return {"complete": True}
     record = await db.admin_invitations.find_one({"user_id": adm["id"]})
     if not record:
-        raise HTTPException(404, "Aucun enregistrement à reprendre")
+        record = {
+            "id": gen_id(), "token": secrets.token_urlsafe(32),
+            "continuation_token": secrets.token_urlsafe(32),
+            "used": True, "user_id": adm["id"], "onboarding_stage": "document",
+            "onboarding_complete": False, "created_at": now_iso(),
+        }
+        await db.admin_invitations.insert_one(dict(record))
     return {
         "complete": False,
         "token": record["token"],
@@ -869,6 +877,32 @@ async def suspend_administrator(
     })
     
     return {"message": "Administrateur suspendu"}
+
+
+@router.post("/administrators/{admin_id}/kyc/restart")
+async def restart_administrator_kyc(admin_id: str, adm=Depends(get_admin)):
+    """Super admin only: require an approved administrator to redo KYC."""
+    if not is_original_primary_admin(adm):
+        raise HTTPException(403, "Réservé au super administrateur")
+    target = await db.users.find_one({"id": admin_id, "role": {"$in": NON_CLIENT_ROLES}})
+    if not target:
+        raise HTTPException(404, "Administrateur non trouvé")
+    if is_original_primary_admin(target):
+        raise HTTPException(400, "Le super administrateur n'est pas concerné")
+    n = now_iso()
+    await db.users.update_one({"id": admin_id}, {"$set": {
+        "kyc_status": "pending", "kyc_documents": [], "onboarding_complete": False,
+        "onboarding_stage": "document", "kyc_restarted_at": n, "kyc_restarted_by": adm["id"],
+    }})
+    await db.admin_invitations.update_many({"user_id": admin_id}, {"$set": {
+        "onboarding_complete": False, "onboarding_stage": "document"}})
+    await db.notifications.insert_one({
+        "id": gen_id(), "user_id": admin_id, "type": "kyc_restarted",
+        "title": "Vérification d'identité requise",
+        "message": "Le super administrateur a relancé votre vérification d'identité.",
+        "is_read": False, "created_at": n,
+    })
+    return {"message": "Vérification KYC relancée"}
 
 
 @router.post("/administrators/{admin_id}/unsuspend")

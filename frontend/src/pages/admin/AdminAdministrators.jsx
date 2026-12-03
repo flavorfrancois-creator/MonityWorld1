@@ -243,6 +243,24 @@ export default function AdminManagement() {
                       Modifier
                     </Button>
                   )}
+                  {myPermissions?.is_original_primary && admin.kyc_status === 'approved' && !admin.is_super_admin && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      onClick={async () => {
+                        if (!window.confirm(`Relancer la vérification KYC de ${admin.name} ?`)) return;
+                        try {
+                          await API.post(`/admin/administrators/${admin.id}/kyc/restart`);
+                          toast.success('Vérification KYC relancée');
+                          fetchAdmins && fetchAdmins();
+                        } catch (e) { toast.error(e.response?.data?.detail || 'Erreur'); }
+                      }}
+                      title="Relancer la vérification KYC"
+                    >
+                      Relancer KYC
+                    </Button>
+                  )}
                   {admin.can_be_edited && hasPermission('admins.edit') && (
                     <Button
                       variant="ghost"
