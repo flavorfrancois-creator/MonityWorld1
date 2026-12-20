@@ -47,6 +47,19 @@ export default function EcommercePayPage() {
   const [txResult, setTxResult] = useState(null);
   const [codeSentTo, setCodeSentTo] = useState('');
 
+  // Tell the API which merchant site is using this link (checked against the registered site)
+  useEffect(() => {
+    let site = searchParams.get('site') || '';
+    if (!site) {
+      try { site = new URL(document.referrer).origin; } catch (e) { /* no referrer */ }
+    }
+    const id = API.interceptors.request.use((config) => {
+      if (site) config.headers['X-Merchant-Site'] = site;
+      return config;
+    });
+    return () => API.interceptors.request.eject(id);
+  }, [searchParams]);
+
   const fetchLink = useCallback(async () => {
     try {
       const res = await API.get(`/ecommerce-links/public/${linkCode}`);

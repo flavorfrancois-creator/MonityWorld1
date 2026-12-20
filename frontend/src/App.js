@@ -33,6 +33,7 @@ import AdminTransactions from './pages/admin/AdminTransactions';
 import AdminCurrencies from './pages/admin/AdminCurrencies';
 import AdminCountries from './pages/admin/AdminCountries';
 import AdminCountryServices from './pages/admin/AdminCountryServices';
+import AdminEcommerceService from './pages/admin/AdminEcommerceService';
 import AdminPartners from './pages/admin/AdminPartners';
 import AdminPartnerRates from './pages/admin/AdminPartnerRates';
 import AdminNFCCardLimits from './pages/admin/AdminNFCCardLimits';
@@ -118,6 +119,7 @@ function AppRoutes() {
       <Route path="/admin/transactions" element={<AdminRoute><AdminLayout><AdminTransactions /></AdminLayout></AdminRoute>} />
       <Route path="/admin/currencies" element={<AdminRoute><AdminLayout><AdminCurrencies /></AdminLayout></AdminRoute>} />
       <Route path="/admin/countries" element={<AdminRoute><AdminLayout><AdminCountries /></AdminLayout></AdminRoute>} />
+      <Route path="/admin/ecommerce-service" element={<AdminRoute><AdminLayout><AdminEcommerceService /></AdminLayout></AdminRoute>} />
       <Route path="/admin/country-services" element={<AdminRoute><AdminLayout><AdminCountryServices /></AdminLayout></AdminRoute>} />
       <Route path="/admin/country-currencies" element={<AdminRoute><AdminLayout><AdminCountryCurrencies /></AdminLayout></AdminRoute>} />
       <Route path="/admin/partners" element={<AdminRoute><AdminLayout><AdminPartners /></AdminLayout></AdminRoute>} />

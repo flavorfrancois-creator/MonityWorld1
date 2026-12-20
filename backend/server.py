@@ -5659,6 +5659,8 @@ app.include_router(partner_routes_router)
 app.include_router(virtual_cards_router)
 app.include_router(admin_mgmt_router)
 app.include_router(payments_router)
+from routes.ecommerce_service import router as ecommerce_service_router, billing_loop as ecommerce_billing_loop
+app.include_router(ecommerce_service_router)
 app.include_router(admin_analytics_router)
 app.include_router(nfc_bank_cards_router)
 app.include_router(mobile_sms_router)
@@ -5929,6 +5931,7 @@ async def _startup_tasks():
         pass  # Index may already exist
 
     app.state.cleanup_task = asyncio.create_task(unconfirmed_cleanup_loop())
+    app.state.ecommerce_billing_task = asyncio.create_task(ecommerce_billing_loop())
 
     if os.environ.get("SEED_DEMO_DATA") == "true" and not await db.users.find_one({"phone": "+243100000001"}):
         did = gen_id()

@@ -3,6 +3,7 @@ import API from '../utils/api';
 import { toast } from 'sonner';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import EcommerceServicePanel from '../components/EcommerceServicePanel';
 import { 
   Link2, Plus, Copy, Trash2, Check, ExternalLink, Clock, 
   CheckCircle, XCircle, ArrowDownLeft, ArrowUpRight,
@@ -34,6 +35,8 @@ export default function EcommerceLinks() {
   const [description, setDescription] = useState('');
   const [webhookUrl, setWebhookUrl] = useState('');
   const [returnUrl, setReturnUrl] = useState('');
+  const [service, setService] = useState({ requests: [], sites: [], pricing: null, charter: null });
+  const [siteId, setSiteId] = useState('');
   const [embed, setEmbed] = useState(null); // { link, snippets }
   const [embedLang, setEmbedLang] = useState('html');
 
@@ -47,11 +50,13 @@ export default function EcommerceLinks() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [linksRes, walletsRes, apiKeysRes] = await Promise.all([
+      const [linksRes, walletsRes, apiKeysRes, serviceRes] = await Promise.all([
         API.get('/ecommerce-links'),
         API.get('/wallet/wallets'),
-        API.get('/api-keys')
+        API.get('/api-keys'),
+        API.get('/ecommerce-service/requests').catch(() => ({ data: {} }))
       ]);
+      setService({ requests: [], sites: [], pricing: null, charter: null, ...serviceRes.data });
       setLinks(linksRes.data.links || []);
       setWallets(walletsRes.data || []);
       setApiKeys(apiKeysRes.data.api_keys || []);
@@ -83,7 +88,8 @@ export default function EcommerceLinks() {
         currency,
         description: description.trim(),
         webhook_url: webhookUrl.trim() || null,
-        return_url: returnUrl.trim() || null
+        return_url: returnUrl.trim() || null,
+        site_id: siteId || null
       });
       toast.success('Lien e-commerce créé !');
       setShowCreate(false);
@@ -109,6 +115,7 @@ export default function EcommerceLinks() {
 
   const resetForm = () => {
     setWebhookUrl('');
+    setSiteId('');
     setReturnUrl('');
     setLinkType('receive');
     setIsPermanent(false);
@@ -318,7 +325,7 @@ export default function EcommerceLinks() {
           <p className="text-sm text-muted-foreground">Créez des liens et clés API pour intégrer les paiements sur vos sites</p>
         </div>
         <Button 
-          onClick={() => activeTab === 'links' ? setShowCreate(true) : setShowCreateApiKey(true)} 
+          onClick={() => activeTab === 'links' ? setShowCreate(true) : activeTab === 'service' ? setActiveTab('service') : setShowCreateApiKey(true)} 
           data-testid="create-ecommerce-btn"
         >
           <Plus size={16} className="mr-2" />
@@ -342,6 +349,19 @@ export default function EcommerceLinks() {
           <span className="text-xs bg-secondary px-2 py-0.5 rounded-full">{links.length}</span>
         </button>
         <button
+          onClick={() => setActiveTab('service')}
+          className={`px-4 py-2 rounded-t-lg font-medium transition-all flex items-center gap-2 ${
+            activeTab === 'service'
+              ? 'bg-primary/10 text-primary border-b-2 border-primary'
+              : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+          }`}
+          data-testid="tab-service"
+        >
+          <Shield size={16} />
+          Service &amp; sites
+          <span className="text-xs bg-secondary px-2 py-0.5 rounded-full">{service.sites.length}</span>
+        </button>
+        <button
           onClick={() => setActiveTab('apikeys')}
           className={`px-4 py-2 rounded-t-lg font-medium transition-all flex items-center gap-2 ${
             activeTab === 'apikeys'
@@ -355,6 +375,8 @@ export default function EcommerceLinks() {
           <span className="text-xs bg-secondary px-2 py-0.5 rounded-full">{apiKeys.length}</span>
         </button>
       </div>
+
+      {activeTab === 'service' && <EcommerceServicePanel service={service} onChange={fetchData} />}
 
       {/* API Keys Tab Content */}
       {activeTab === 'apikeys' && (
@@ -591,6 +613,23 @@ export default function EcommerceLinks() {
                     <div className="text-xs text-muted-foreground">Montant variable, sans expiration</div>
                   </button>
                 </div>
+              </div>
+
+              {/* Approved site */}
+              <div>
+                <label className="text-sm text-muted-foreground">Site (service approuvé)</label>
+                <select
+                  value={siteId}
+                  onChange={(e) => setSiteId(e.target.value)}
+                  className="w-full mt-1 bg-secondary border border-border rounded-lg px-3 py-2 text-foreground"
+                  data-testid="link-site"
+                >
+                  <option value="">— Choisir un site —</option>
+                  {service.sites
+                    .filter(st => st.status === 'active' && st['use_' + linkType] && !links.some(l => l.site_id === st.id && l.link_type === linkType))
+                    .map(st => <option key={st.id} value={st.id}>{st.site_host}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground mt-1">Un seul lien de réception et un seul d'envoi par site. Faites une demande dans l'onglet « Service &amp; sites ».</p>
               </div>
 
               {/* Amount (only for temporary) */}

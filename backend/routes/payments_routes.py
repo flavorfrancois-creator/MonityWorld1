@@ -9,7 +9,7 @@ import random
 import string
 import secrets
 from datetime import datetime, timezone, timedelta
-from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Request
+from fastapi import APIRouter, HTTPException, Depends, Query, UploadFile, File, Request, Header
 from fastapi.responses import JSONResponse
 from database import (
     db, get_current_user, get_admin, get_admin_with_kyc,
@@ -26,6 +26,7 @@ from rbac import (
     can_manage_role, can_create_role, can_suspend_role,
     has_permission, require_permission
 )
+from routes.ecommerce_service import enforce_site
 from models.schemas import PaymentLinkReq, PaymentLinkPayReq, EcommerceLinkCreateReq, EcommerceLinkPayReq, EcommerceLinkSendReq, EcommerceBiometricVerifyReq, ApiKeyCreateReq, ApiKeyUpdateReq
 
 logger = logging.getLogger(__name__)
@@ -209,6 +210,20 @@ async def create_ecommerce_link(req: EcommerceLinkCreateReq, u=Depends(get_curre
     if req.is_permanent and req.fixed_amount and req.fixed_amount > 0:
         raise HTTPException(400, "Les liens permanents ne doivent pas avoir de montant fixe")
     
+    site_id = site_host = None
+    if req.site_id:
+        site = await db.ecommerce_sites.find_one({"id": req.site_id, "user_id": u["id"]})
+        if not site:
+            raise HTTPException(404, "Site non trouvé")
+        if site["status"] != "active":
+            raise HTTPException(403, "Le service de ce site n'est pas actif (charte à accepter, suspension ou facture impayée)")
+        if not site.get("use_" + req.link_type):
+            raise HTTPException(403, "Ce type de lien n'est pas inclus dans la demande approuvée pour ce site")
+        if await db.ecommerce_links.find_one({"site_id": site["id"], "link_type": req.link_type}):
+            raise HTTPException(400, "Ce site a déjà un lien de ce type (un seul lien de réception et un seul d'envoi par site)")
+        site_id, site_host = site["id"], site["site_host"]
+    else:
+        raise HTTPException(403, "Le service Liens E-commerce est payant: faites une demande pour votre site et choisissez-le à la création du lien")
     webhook_url = _validate_public_http_url(req.webhook_url, "webhook_url") if req.webhook_url else None
     return_url = _validate_public_http_url(req.return_url, "return_url") if req.return_url else None
     link_code = gen_ecommerce_link_code()
@@ -234,6 +249,8 @@ async def create_ecommerce_link(req: EcommerceLinkCreateReq, u=Depends(get_curre
         "webhook_url": webhook_url,
         "webhook_secret": "whsec_" + secrets.token_hex(24),
         "return_url": return_url,
+        "site_id": site_id,
+        "site_host": site_host,
         "expires_at": expires_at,
         "total_transactions": 0,
         "total_volume": 0.0,
@@ -277,11 +294,12 @@ async def get_ecommerce_embed_code(link_code: str, origin: str, u=Depends(get_cu
 
 
 @router.get("/ecommerce-links/public/{link_code}")
-async def get_ecommerce_link_public(link_code: str):
+async def get_ecommerce_link_public(link_code: str, x_merchant_site: str = Header(None)):
     """Get public info about an e-commerce link (for external sites)"""
     link = await db.ecommerce_links.find_one({"link_code": link_code}, {"_id": 0})
     if not link:
         raise HTTPException(404, "Lien e-commerce non trouvé")
+    await enforce_site(link, x_merchant_site)
     
     if link["status"] != "active":
         raise HTTPException(400, f"Ce lien est {link['status']}")
@@ -290,6 +308,7 @@ async def get_ecommerce_link_public(link_code: str):
     if link["expires_at"]:
         if datetime.fromisoformat(link["expires_at"].replace('Z', '+00:00')) < datetime.now(timezone.utc):
             raise HTTPException(400, "Ce lien a expiré")
+    await enforce_site(link, x_merchant_site)
     
     return {
         "link_code": link["link_code"],
@@ -312,6 +331,7 @@ async def request_validation_code(
     sender_phone: str = None,
     sender_email: str = None,
     channel: str = "auto",
+    x_merchant_site: str = Header(None),
 ):
     """Send a validation code to the customer by e-mail, SMS, WhatsApp or in the Monity app.
     The customer is identified by phone number or, when the merchant site has none, by e-mail."""
@@ -320,6 +340,7 @@ async def request_validation_code(
     link = await db.ecommerce_links.find_one({"link_code": link_code})
     if not link:
         raise HTTPException(404, "Lien e-commerce non trouvé")
+    await enforce_site(link, x_merchant_site)
     if link["link_type"] == "receive" and not sender_phone and not sender_email:
         raise HTTPException(400, "Numéro de téléphone ou adresse e-mail requis")
     
@@ -439,7 +460,7 @@ async def _find_ecommerce_customer(phone: str = None, email: str = None):
     return user
 
 
-async def _get_active_receive_link(link_code: str) -> dict:
+async def _get_active_receive_link(link_code: str, claimed_site: str = None) -> dict:
     link = await db.ecommerce_links.find_one({"link_code": link_code})
     if not link or link["link_type"] != "receive":
         raise HTTPException(404, "Lien e-commerce non trouvé")
@@ -447,11 +468,12 @@ async def _get_active_receive_link(link_code: str) -> dict:
         raise HTTPException(400, f"Ce lien est {link['status']}")
     if link["expires_at"] and datetime.fromisoformat(link["expires_at"].replace('Z', '+00:00')) < datetime.now(timezone.utc):
         raise HTTPException(400, "Ce lien a expiré")
+    await enforce_site(link, claimed_site)
     return link
 
 
 @router.post("/ecommerce-links/{link_code}/biometric/options")
-async def ecommerce_biometric_options(link_code: str, request: Request, sender_phone: str = None, sender_email: str = None):
+async def ecommerce_biometric_options(link_code: str, request: Request, sender_phone: str = None, sender_email: str = None, x_merchant_site: str = Header(None)):
     """WebAuthn challenge so the customer can confirm with a fingerprint / face instead of a code."""
     from webauthn import generate_authentication_options
     from webauthn.helpers import bytes_to_base64url, base64url_to_bytes
@@ -494,11 +516,11 @@ async def ecommerce_biometric_options(link_code: str, request: Request, sender_p
 
 
 @router.post("/ecommerce-links/{link_code}/biometric/verify")
-async def ecommerce_biometric_verify(link_code: str, req: EcommerceBiometricVerifyReq):
+async def ecommerce_biometric_verify(link_code: str, req: EcommerceBiometricVerifyReq, x_merchant_site: str = Header(None)):
     """Verify the fingerprint assertion; on success returns a one-time validation code for /receive."""
     from webauthn import verify_authentication_response
     from webauthn.helpers import base64url_to_bytes
-    await _get_active_receive_link(link_code)
+    await _get_active_receive_link(link_code, x_merchant_site)
     challenge_doc = await db.webauthn_challenges.find_one({"user_id": req.user_id, "type": f"ecommerce:{link_code}"})
     if not challenge_doc or challenge_doc["expires_at"] < now_iso():
         raise HTTPException(400, "Session biométrique expirée")
@@ -684,11 +706,12 @@ async def _process_ecommerce_receive(link: dict, req: EcommerceLinkPayReq):
 
 
 @router.post("/ecommerce-links/{link_code}/receive")
-async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
+async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq, x_merchant_site: str = Header(None)):
     """Process a customer payment and notify the merchant site of the outcome."""
     link = await db.ecommerce_links.find_one({"link_code": link_code})
     if not link:
         raise HTTPException(404, "Lien e-commerce non trouvé")
+    await enforce_site(link, x_merchant_site)
     if not req.sender_phone and not req.sender_email:
         raise HTTPException(400, "Numéro de téléphone ou adresse e-mail requis")
     try:
@@ -715,7 +738,7 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
 
 
 @router.post("/ecommerce-links/{link_code}/send")
-async def send_via_ecommerce_link(link_code: str, req: EcommerceLinkSendReq):
+async def send_via_ecommerce_link(link_code: str, req: EcommerceLinkSendReq, x_merchant_site: str = Header(None)):
     """Process sending via e-commerce link (link creator sends to a beneficiary)"""
     link = await db.ecommerce_links.find_one({"link_code": link_code})
     if not link:
