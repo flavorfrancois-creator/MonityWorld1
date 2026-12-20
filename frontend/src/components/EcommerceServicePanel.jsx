@@ -87,7 +87,7 @@ export default function EcommerceServicePanel({ service, onChange }) {
       <div className="bg-card border border-border rounded-xl p-4 space-y-1">
         <h3 className="font-semibold text-foreground">Tarification de votre pays</h3>
         <p className="text-sm text-muted-foreground">
-          {service.pricing ? describePricing(service.pricing) : "Service non disponible dans votre pays pour le moment."}
+          {service.pricing ? describePricing(service.pricing) : "Une grille standard (frais fixe + coût par transaction) sera créée à votre première demande."}
         </p>
         <p className="text-xs text-muted-foreground">
           Les liens de réception et d'envoi d'un même site sont regroupés dans un paiement unique, facturé chaque mois sur votre portefeuille. Seules les transactions abouties sont comptées.
@@ -102,7 +102,7 @@ export default function EcommerceServicePanel({ service, onChange }) {
           <label className="flex items-center gap-2"><input type="checkbox" checked={useSend} onChange={(e) => setUseSend(e.target.checked)} /> Envoyer de l'argent</label>
         </div>
         <Input placeholder="Message pour l'administrateur (optionnel)" value={note} onChange={(e) => setNote(e.target.value)} />
-        <Button onClick={submit} disabled={!service.pricing} data-testid="service-submit">Envoyer la demande</Button>
+        <Button onClick={submit} data-testid="service-submit">Envoyer la demande</Button>
       </div>
 
       <div className="space-y-3">

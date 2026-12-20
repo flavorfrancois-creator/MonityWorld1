@@ -88,6 +88,20 @@ async def get_pricing(country: str) -> Optional[dict]:
     return None
 
 
+async def ensure_default_pricing(country: str) -> Optional[dict]:
+    """First request in a country creates an editable grid of mode 1 (5 + 0.5 x transactions)."""
+    pricing = await get_pricing(country)
+    if pricing or not country:
+        return pricing
+    from config.countries import get_country_config
+    currency = (get_country_config(country) or {}).get("default_currency", "USD")
+    doc = {"country": country.upper(), "mode": "per_tx", "currency": currency, "fixed_fee": 5.0,
+           "unit_fee": 0.5, "tiers": [], "mixed_order": "per_tx_first", "auto_created": True,
+           "updated_at": now_iso()}
+    await db.ecommerce_pricing.update_one({"country": doc["country"]}, {"$setOnInsert": doc}, upsert=True)
+    return await get_pricing(country)
+
+
 async def get_charter() -> dict:
     doc = await db.admin_settings.find_one({"key": "ecommerce_charter"}, {"_id": 0})
     if doc:
@@ -169,7 +183,7 @@ async def create_request(req: ServiceRequestReq, u=Depends(get_current_user)):
         raise HTTPException(400, "Adresse de site invalide")
     if not req.use_receive and not req.use_send:
         raise HTTPException(400, "Choisissez au moins un service (réception ou envoi)")
-    if not await get_pricing(u.get("country", "")):
+    if not await ensure_default_pricing(u.get("country", "")):
         raise HTTPException(400, "Ce service n'est pas encore disponible dans votre pays")
     if await db.ecommerce_service_requests.find_one(
             {"user_id": u["id"], "site_host": host, "status": "pending"}):
