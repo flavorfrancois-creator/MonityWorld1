@@ -1,19 +1,31 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import API from '../utils/api';
 import { toast } from 'sonner';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { 
-  Link2, ArrowDownLeft, ArrowUpRight, Phone, 
+  Link2, ArrowDownLeft, ArrowUpRight, Phone, Mail,
   DollarSign, Send, Shield, CheckCircle, Loader2
 } from 'lucide-react';
 
 const CURRENCY_SYMBOLS = { USD: '$', EUR: '€', XAF: 'FCFA', XOF: 'FCFA', GBP: '£', CNY: '¥', CDF: 'FC', NGN: '₦', GHS: '₵', RUB: '₽', CAD: 'C$', MXN: '$' };
 
+const b64urlToBuf = (v) => {
+  const b64 = v.replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(b64 + '='.repeat((4 - b64.length % 4) % 4)), (c) => c.charCodeAt(0));
+};
+const bufToB64url = (buf) => {
+  let bin = '';
+  new Uint8Array(buf).forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+};
+
 export default function EcommercePayPage() {
   const { linkCode } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const orderRef = searchParams.get('ref') || '';
   
   const [link, setLink] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -21,35 +33,51 @@ export default function EcommercePayPage() {
   
   // Form state
   const [step, setStep] = useState(1); // 1: phone, 2: amount (if needed), 3: code
-  const [senderPhone, setSenderPhone] = useState('');
+  const [senderPhone, setSenderPhone] = useState(searchParams.get('phone') || '');
   const [receiverPhone, setReceiverPhone] = useState('');
+  const [senderEmail, setSenderEmail] = useState(searchParams.get('email') || '');
+  const [channel, setChannel] = useState('auto');
+  const [currency, setCurrency] = useState('');
+  const [failure, setFailure] = useState(null);
   const [amount, setAmount] = useState('');
   const [validationCode, setValidationCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [success, setSuccess] = useState(false);
   const [txResult, setTxResult] = useState(null);
+  const [codeSentTo, setCodeSentTo] = useState('');
 
   const fetchLink = useCallback(async () => {
     try {
       const res = await API.get(`/ecommerce-links/public/${linkCode}`);
       setLink(res.data);
+      if (res.data.requires_amount) {
+        const qAmount = parseFloat(searchParams.get('amount'));
+        if (qAmount > 0) setAmount(String(qAmount));
+        const qCur = (searchParams.get('currency') || '').toUpperCase();
+        setCurrency(qCur || res.data.currency);
+      } else {
+        setCurrency(res.data.currency);
+      }
     } catch (e) {
       setError(e.response?.data?.detail || 'Lien non trouvé ou expiré');
     } finally {
       setLoading(false);
     }
-  }, [linkCode]);
+  }, [linkCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     fetchLink();
   }, [fetchLink]);
 
   const requestCode = async () => {
-    const phone = link.link_type === 'send' ? receiverPhone : senderPhone;
-    
-    if (!phone || phone.length < 8) {
-      toast.error('Numéro de téléphone invalide');
+    if (link.link_type === 'send') {
+      if (!receiverPhone || receiverPhone.length < 8) {
+        toast.error('Numéro de téléphone invalide');
+        return;
+      }
+    } else if (!senderPhone && !senderEmail) {
+      toast.error('Numéro de téléphone ou adresse e-mail requis');
       return;
     }
     
@@ -60,17 +88,26 @@ export default function EcommercePayPage() {
     
     setProcessing(true);
     try {
+      if (link.link_type === 'receive' && channel === 'biometric') {
+        await confirmWithFingerprint();
+        return;
+      }
       if (link.link_type === 'receive') {
         // For receive links, code is sent to the payer (senderPhone)
-        await API.post(`/ecommerce-links/${linkCode}/request-code`, null, {
-          params: { sender_phone: senderPhone }
+        const res = await API.post(`/ecommerce-links/${linkCode}/request-code`, null, {
+          params: {
+            ...(senderPhone ? { sender_phone: senderPhone } : {}),
+            ...(senderEmail ? { sender_email: senderEmail } : {}),
+            channel: senderPhone || channel !== 'auto' ? channel : 'email'
+          }
         });
+        setCodeSentTo(res.data.sent_to);
         toast.success('Code de validation envoyé !');
       } else {
         // For send links, we need to handle it differently
         // The code should be requested by the site and sent to the link creator
         await API.post(`/ecommerce-links/${linkCode}/request-code`, null, {
-          params: { sender_phone: link.creator_phone || senderPhone }
+          params: { channel: 'auto' }
         });
         toast.success('Code de validation envoyé au propriétaire du lien !');
       }
@@ -83,8 +120,52 @@ export default function EcommercePayPage() {
     }
   };
 
-  const processPayment = async () => {
-    if (!validationCode || validationCode.length < 6) {
+  // Tell the merchant page that opened this window (see generated embed code) the outcome.
+  const notifyMerchantSite = (result) => {
+    if (!window.opener) return;
+    let target = '*';
+    try { target = new URL(document.referrer).origin; } catch (e) { /* no referrer */ }
+    window.opener.postMessage({ type: 'monity:result', result }, target);
+  };
+
+  // Fingerprint / face confirmation replaces the code: the server returns a one-time code after WebAuthn succeeds.
+  const confirmWithFingerprint = async () => {
+    try {
+      const identity = { ...(senderPhone ? { sender_phone: senderPhone } : {}), ...(senderEmail ? { sender_email: senderEmail } : {}) };
+      const { data: opts } = await API.post(`/ecommerce-links/${linkCode}/biometric/options`, null, { params: identity });
+      const cred = await navigator.credentials.get({
+        publicKey: {
+          challenge: b64urlToBuf(opts.challenge),
+          timeout: opts.timeout,
+          rpId: opts.rpId,
+          allowCredentials: opts.allowCredentials.map((c) => ({ ...c, id: b64urlToBuf(c.id) })),
+          userVerification: opts.userVerification
+        }
+      });
+      const { data } = await API.post(`/ecommerce-links/${linkCode}/biometric/verify`, {
+        user_id: opts.user_id,
+        id: cred.id,
+        rawId: bufToB64url(cred.rawId),
+        response: {
+          clientDataJSON: bufToB64url(cred.response.clientDataJSON),
+          authenticatorData: bufToB64url(cred.response.authenticatorData),
+          signature: bufToB64url(cred.response.signature),
+          userHandle: cred.response.userHandle ? bufToB64url(cred.response.userHandle) : null
+        },
+        type: cred.type
+      });
+      await processPayment(data.validation_code);
+    } catch (e) {
+      const reason = e.name === 'NotAllowedError' ? 'Empreinte annulée ou refusée' : (e.response?.data?.detail || e.message || 'Erreur biométrique');
+      toast.error(reason);
+      setFailure(String(reason));
+      setProcessing(false);
+    }
+  };
+
+  const processPayment = async (biometricCode) => {
+    const code = typeof biometricCode === 'string' ? biometricCode : validationCode;
+    if (!code || code.length < 6) {
       toast.error('Code de validation requis (6 chiffres)');
       return;
     }
@@ -99,9 +180,12 @@ export default function EcommercePayPage() {
       let res;
       if (link.link_type === 'receive') {
         res = await API.post(`/ecommerce-links/${linkCode}/receive`, {
-          sender_phone: senderPhone,
+          sender_phone: senderPhone || null,
+          sender_email: senderEmail || null,
           amount: link.requires_amount ? parseFloat(amount) : null,
-          validation_code: validationCode
+          currency: link.requires_amount ? currency : null,
+          order_ref: orderRef || null,
+          validation_code: code
         });
       } else {
         res = await API.post(`/ecommerce-links/${linkCode}/send`, {
@@ -113,9 +197,16 @@ export default function EcommercePayPage() {
       
       setTxResult(res.data);
       setSuccess(true);
+      notifyMerchantSite({ ...res.data, status: 'succeeded' });
       toast.success('Transaction effectuée avec succès !');
     } catch (e) {
-      toast.error(e.response?.data?.detail || 'Erreur de transaction');
+      const reason = e.response?.data?.detail || 'Erreur de transaction';
+      toast.error(reason);
+      setFailure(String(reason));
+      // A wrong code can be retried; the merchant is only told about final failures.
+      if (link.link_type === 'receive' && e.response?.status !== 401) {
+        notifyMerchantSite({ status: 'failed', reason: String(reason), order_ref: orderRef });
+      }
     } finally {
       setProcessing(false);
     }
@@ -123,13 +214,12 @@ export default function EcommercePayPage() {
 
   const goToNextStep = () => {
     if (step === 1) {
-      const phone = link.link_type === 'receive' ? senderPhone : receiverPhone;
-      if (!phone || phone.length < 8) {
-        toast.error('Numéro de téléphone invalide');
+      if (link.link_type === 'receive' ? (!senderPhone && !senderEmail) : (!receiverPhone || receiverPhone.length < 8)) {
+        toast.error('Numéro de téléphone ou adresse e-mail requis');
         return;
       }
       
-      if (link.requires_amount) {
+      if (link.requires_amount && !(parseFloat(amount) > 0)) {
         setStep(2);
       } else {
         requestCode();
@@ -190,8 +280,10 @@ export default function EcommercePayPage() {
             <p><span className="text-muted-foreground">Frais:</span> {CURRENCY_SYMBOLS[txResult.currency]}{txResult.fee.toFixed(2)}</p>
             <p><span className="text-muted-foreground">Total débité:</span> {CURRENCY_SYMBOLS[txResult.currency]}{txResult.total_debited.toFixed(2)}</p>
           </div>
-          <Button className="mt-6" onClick={() => window.close()}>
-            Fermer
+          <Button className="mt-6" onClick={() => {
+            if (link.return_url && !window.opener) { window.location.href = link.return_url; } else { window.close(); }
+          }}>
+            {link.return_url && !window.opener ? 'Retourner au site' : 'Fermer'}
           </Button>
         </div>
       </div>
@@ -246,32 +338,51 @@ export default function EcommercePayPage() {
           }`}>{link.requires_amount ? '3' : '2'}</div>
         </div>
 
-        {/* Step 1: Phone Number */}
+        {/* Step 1: Customer identification */}
         {step === 1 && (
           <div className="space-y-4">
-            <div>
-              <label className="text-sm text-muted-foreground flex items-center gap-2">
-                <Phone size={14} />
-                {link.link_type === 'receive' ? 'Votre numéro de téléphone' : 'Numéro du bénéficiaire'}
-              </label>
-              <Input
-                type="tel"
-                placeholder="+243..."
-                value={link.link_type === 'receive' ? senderPhone : receiverPhone}
-                onChange={(e) => link.link_type === 'receive' 
-                  ? setSenderPhone(e.target.value) 
-                  : setReceiverPhone(e.target.value)
-                }
-                className="mt-1"
-                data-testid="phone-input"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                {link.link_type === 'receive' 
-                  ? 'Ce numéro doit être enregistré sur Monity'
-                  : 'Le bénéficiaire doit avoir un compte Monity'
-                }
-              </p>
-            </div>
+            {link.link_type === 'receive' ? (
+              <>
+                <div>
+                  <label className="text-sm text-muted-foreground flex items-center gap-2">
+                    <Phone size={14} /> Votre numéro de téléphone
+                  </label>
+                  <Input type="tel" placeholder="+243..." value={senderPhone}
+                    onChange={(e) => setSenderPhone(e.target.value)} className="mt-1" data-testid="phone-input" />
+                </div>
+                <div>
+                  <label className="text-sm text-muted-foreground flex items-center gap-2">
+                    <Mail size={14} /> Votre adresse e-mail
+                  </label>
+                  <Input type="email" placeholder="vous@exemple.com" value={senderEmail}
+                    onChange={(e) => setSenderEmail(e.target.value)} className="mt-1" data-testid="email-input" />
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Le téléphone ou l'e-mail doit correspondre à votre compte Monity. Sans numéro, le code est envoyé par e-mail.
+                  </p>
+                </div>
+                <div>
+                  <label className="text-sm text-muted-foreground">Recevoir le code par</label>
+                  <select value={channel} onChange={(e) => setChannel(e.target.value)}
+                    className="mt-1 w-full h-10 rounded-md border border-border bg-background px-3 text-sm" data-testid="channel-select">
+                    <option value="auto">Automatique</option>
+                    <option value="email">E-mail</option>
+                    <option value="sms" disabled={!senderPhone}>SMS</option>
+                    <option value="whatsapp" disabled={!senderPhone}>WhatsApp</option>
+                    <option value="app">Application Monity</option>
+                    {window.PublicKeyCredential && <option value="biometric">Empreinte digitale / visage</option>}
+                  </select>
+                </div>
+              </>
+            ) : (
+              <div>
+                <label className="text-sm text-muted-foreground flex items-center gap-2">
+                  <Phone size={14} /> Numéro du bénéficiaire
+                </label>
+                <Input type="tel" placeholder="+243..." value={receiverPhone}
+                  onChange={(e) => setReceiverPhone(e.target.value)} className="mt-1" data-testid="phone-input" />
+                <p className="text-xs text-muted-foreground mt-1">Le bénéficiaire doit avoir un compte Monity</p>
+              </div>
+            )}
             <Button className="w-full" onClick={goToNextStep} data-testid="next-btn">
               Continuer
             </Button>
@@ -284,7 +395,7 @@ export default function EcommercePayPage() {
             <div>
               <label className="text-sm text-muted-foreground flex items-center gap-2">
                 <DollarSign size={14} />
-                Montant ({link.currency})
+                Montant ({currency || link.currency})
               </label>
               <Input
                 type="number"
@@ -315,9 +426,10 @@ export default function EcommercePayPage() {
                 Code de validation envoyé
               </div>
               <p className="text-xs text-muted-foreground">
-                Un code à 6 chiffres a été envoyé dans le compte Monity 
-                {link.link_type === 'receive' ? " du payeur" : " du propriétaire du lien"}.
-                Ce code expire dans 10 minutes.
+                {link.link_type === 'receive'
+                  ? `Un code à 6 chiffres a été envoyé à ${codeSentTo || 'votre compte Monity'} (aussi visible dans l'application Monity).`
+                  : "Un code à 6 chiffres a été envoyé dans le compte Monity du propriétaire du lien."}
+                {' '}Le code a une durée de validité limitée.
               </p>
             </div>
             
@@ -334,9 +446,11 @@ export default function EcommercePayPage() {
               />
             </div>
 
+            {failure && <p className="text-sm text-red-400" data-testid="pay-error">{failure}</p>}
+
             {link.requires_amount && (
               <div className="bg-secondary rounded-lg p-3 text-sm">
-                <p className="text-muted-foreground">Montant: <span className="text-foreground font-medium">{CURRENCY_SYMBOLS[link.currency]}{parseFloat(amount).toFixed(2)}</span></p>
+                <p className="text-muted-foreground">Montant: <span className="text-foreground font-medium">{CURRENCY_SYMBOLS[currency || link.currency] || currency}{parseFloat(amount).toFixed(2)}</span></p>
               </div>
             )}
             

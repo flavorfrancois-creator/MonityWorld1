@@ -7,7 +7,7 @@ import {
   Link2, Plus, Copy, Trash2, Check, ExternalLink, Clock, 
   CheckCircle, XCircle, ArrowDownLeft, ArrowUpRight,
   RefreshCw, BarChart3, Pause, Play, Eye, Key, Shield,
-  Settings, Globe, AlertTriangle, EyeOff
+  Settings, Globe, AlertTriangle, EyeOff, Code
 } from 'lucide-react';
 
 const CURRENCY_SYMBOLS = { USD: '$', EUR: '€', XAF: 'FCFA', XOF: 'FCFA', GBP: '£', CNY: '¥', CDF: 'FC', NGN: '₦', GHS: '₵', RUB: '₽', CAD: 'C$', MXN: '$' };
@@ -32,6 +32,10 @@ export default function EcommerceLinks() {
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('USD');
   const [description, setDescription] = useState('');
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [returnUrl, setReturnUrl] = useState('');
+  const [embed, setEmbed] = useState(null); // { link, snippets }
+  const [embedLang, setEmbedLang] = useState('html');
 
   // Form states for API keys
   const [apiKeyName, setApiKeyName] = useState('');
@@ -77,18 +81,35 @@ export default function EcommerceLinks() {
         is_permanent: isPermanent,
         fixed_amount: isPermanent ? null : parseFloat(amount),
         currency,
-        description: description.trim()
+        description: description.trim(),
+        webhook_url: webhookUrl.trim() || null,
+        return_url: returnUrl.trim() || null
       });
       toast.success('Lien e-commerce créé !');
       setShowCreate(false);
       resetForm();
       fetchData();
+      if (linkType === 'receive') openEmbed(res.data.link);
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Erreur');
+    }
+  };
+
+  const openEmbed = async (link) => {
+    try {
+      const res = await API.get(`/ecommerce-links/${link.link_code}/embed-code`, {
+        params: { origin: window.location.origin }
+      });
+      setEmbedLang('html');
+      setEmbed({ link, snippets: res.data.snippets });
     } catch (e) {
       toast.error(e.response?.data?.detail || 'Erreur');
     }
   };
 
   const resetForm = () => {
+    setWebhookUrl('');
+    setReturnUrl('');
     setLinkType('receive');
     setIsPermanent(false);
     setAmount('');
@@ -628,14 +649,40 @@ export default function EcommerceLinks() {
                 />
               </div>
 
+              {linkType === 'receive' && (
+                <>
+                  <div>
+                    <label className="text-sm text-muted-foreground">URL de notification du site marchand (webhook)</label>
+                    <Input
+                      placeholder="https://monsite.com/monity-webhook"
+                      value={webhookUrl}
+                      onChange={(e) => setWebhookUrl(e.target.value)}
+                      className="mt-1"
+                      data-testid="link-webhook-url"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">Reçoit la confirmation ou l'échec de chaque paiement.</p>
+                  </div>
+                  <div>
+                    <label className="text-sm text-muted-foreground">Page de retour après paiement (optionnel)</label>
+                    <Input
+                      placeholder="https://monsite.com/merci"
+                      value={returnUrl}
+                      onChange={(e) => setReturnUrl(e.target.value)}
+                      className="mt-1"
+                      data-testid="link-return-url"
+                    />
+                  </div>
+                </>
+              )}
+
               {/* Info Box */}
               <div className="bg-secondary/50 rounded-lg p-3 text-sm text-muted-foreground">
                 <p className="font-medium text-foreground mb-1">Comment ça marche ?</p>
                 <ul className="list-disc list-inside space-y-1 text-xs">
-                  <li>Intégrez le lien dans votre site e-commerce</li>
-                  <li>Le site fournit le numéro de téléphone {linkType === 'receive' ? "du payeur" : "du bénéficiaire"}</li>
-                  {isPermanent && <li>Le site fournit également le montant de la transaction</li>}
-                  <li>Un code de validation est envoyé au compte Monity pour sécuriser la transaction</li>
+                  <li>{linkType === 'receive' ? "Un code à insérer dans votre site (HTML/JavaScript, PHP, Node.js) est généré" : "Intégrez le lien dans votre site e-commerce"}</li>
+                  <li>Le site fournit le téléphone et/ou l'e-mail {linkType === 'receive' ? "du client" : "du bénéficiaire"}{linkType === 'receive' && ", le prix et la monnaie"}</li>
+                  <li>Le client confirme avec un code reçu par e-mail, SMS, WhatsApp ou l'application Monity</li>
+                  {linkType === 'receive' && <li>Le site marchand reçoit la confirmation ou l'échec de la transaction</li>}
                 </ul>
               </div>
             </div>
@@ -648,6 +695,30 @@ export default function EcommerceLinks() {
                 Créer le lien
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Embed code Modal */}
+      {embed && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-card border border-border rounded-2xl p-6 w-full max-w-3xl max-h-[85vh] overflow-y-auto animate-fade-in-up">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-lg font-semibold text-foreground">Code d'intégration — {embed.link.description}</h3>
+              <Button variant="ghost" size="sm" onClick={() => setEmbed(null)}><XCircle size={16} /></Button>
+            </div>
+            <p className="text-xs text-muted-foreground mb-3">
+              Le bloc HTML/JavaScript contient les zones téléphone, e-mail, prix et monnaie (remplissables automatiquement par votre site) et reçoit la confirmation ou l'échec du paiement. Les codes PHP/Node.js reçoivent la notification signée sur votre serveur{embed.link.webhook_url ? '' : " (renseignez l'URL de webhook à la création du lien)"}.
+            </p>
+            <div className="flex gap-2 mb-3">
+              {[['html', 'HTML / JavaScript'], ['php', 'PHP (webhook)'], ['node', 'Node.js (webhook)']].map(([k, label]) => (
+                <Button key={k} size="sm" variant={embedLang === k ? 'default' : 'outline'} onClick={() => setEmbedLang(k)}>{label}</Button>
+              ))}
+            </div>
+            <pre className="bg-secondary rounded-lg p-3 text-xs overflow-x-auto whitespace-pre-wrap" data-testid="embed-code">{embed.snippets[embedLang]}</pre>
+            <Button className="mt-3" onClick={() => { navigator.clipboard.writeText(embed.snippets[embedLang]); toast.success('Code copié'); }}>
+              <Copy size={14} className="mr-2" /> Copier le code
+            </Button>
           </div>
         </div>
       )}
@@ -774,6 +845,17 @@ export default function EcommerceLinks() {
                   >
                     {copiedId === link.id ? <Check size={14} /> : <Copy size={14} />}
                   </Button>
+                  {link.link_type === 'receive' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openEmbed(link)}
+                      title="Code d'intégration"
+                      data-testid={`embed-link-${link.id}`}
+                    >
+                      <Code size={14} />
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"

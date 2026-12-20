@@ -10,7 +10,7 @@ from .schemas import (
     GroupReq, GroupInviteReq, GroupJoinRequestReq,
     InvitationResponseReq, RotationOrderReq, PayoutReq, GroupMessageReq,
     PaymentLinkReq, PaymentLinkPayReq,
-    EcommerceLinkCreateReq, EcommerceLinkPayReq, EcommerceLinkSendReq,
+    EcommerceLinkCreateReq, EcommerceLinkPayReq, EcommerceLinkSendReq, EcommerceBiometricVerifyReq,
     ManagedAccountReq, ManagedAccountActionReq, ManagerRechargeReq,
     AdminCreateReq, AdminZoneUpdateReq, TxActionReq,
     UserUpdateReq, CurrencyUpdateReq, CountryReq,
@@ -33,7 +33,7 @@ __all__ = [
     'InvitationResponseReq', 'RotationOrderReq', 'PayoutReq', 'GroupMessageReq',
     # Payment Links
     'PaymentLinkReq', 'PaymentLinkPayReq',
-    'EcommerceLinkCreateReq', 'EcommerceLinkPayReq', 'EcommerceLinkSendReq',
+    'EcommerceLinkCreateReq', 'EcommerceLinkPayReq', 'EcommerceLinkSendReq', 'EcommerceBiometricVerifyReq',
     # Managed Accounts
     'ManagedAccountReq', 'ManagedAccountActionReq', 'ManagerRechargeReq',
     # Admin
