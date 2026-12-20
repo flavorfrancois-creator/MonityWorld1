@@ -3,6 +3,7 @@ Monity World - Payments Routes
 Extracted from server.py during refactoring
 """
 import os
+import re
 import logging
 import random
 import string
@@ -25,11 +26,54 @@ from rbac import (
     can_manage_role, can_create_role, can_suspend_role,
     has_permission, require_permission
 )
-from models.schemas import PaymentLinkReq, PaymentLinkPayReq, EcommerceLinkCreateReq, EcommerceLinkPayReq, EcommerceLinkSendReq, ApiKeyCreateReq, ApiKeyUpdateReq
+from models.schemas import PaymentLinkReq, PaymentLinkPayReq, EcommerceLinkCreateReq, EcommerceLinkPayReq, EcommerceLinkSendReq, EcommerceBiometricVerifyReq, ApiKeyCreateReq, ApiKeyUpdateReq
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=['Payments'])
+
+
+def _validate_public_http_url(url: str, field: str) -> str:
+    """Accept only http(s) URLs that do not point to private/loopback hosts."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(400, f"{field} invalide (http:// ou https:// requis)")
+    try:
+        for info in socket.getaddrinfo(parsed.hostname, None):
+            ip = ipaddress.ip_address(info[4][0])
+            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise HTTPException(400, f"{field} ne peut pas pointer vers une adresse privée")
+    except socket.gaierror:
+        raise HTTPException(400, f"{field}: nom de domaine introuvable")
+    return url.strip()
+
+
+async def notify_merchant(link: dict, event: str, payload: dict):
+    """POST a signed success/failure notification to the merchant's webhook. Never raises."""
+    url = link.get("webhook_url")
+    if not url:
+        return
+    import hmac
+    import hashlib
+    import json
+    import httpx
+    body = json.dumps(
+        {"event": event, "link_code": link["link_code"], "created_at": now_iso(), **payload},
+        separators=(",", ":"), default=str
+    )
+    signature = hmac.new(link.get("webhook_secret", "").encode(), body.encode(), hashlib.sha256).hexdigest()
+    try:
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+            await client.post(url, content=body, headers={
+                "Content-Type": "application/json",
+                "X-Monity-Signature": signature,
+                "X-Monity-Event": event,
+            })
+    except Exception as e:
+        logger.warning(f"Merchant webhook failed for {link['link_code']}: {e}")
 
 # === PAYMENT LINKS ===
 @router.get("/payment-links")
@@ -165,6 +209,8 @@ async def create_ecommerce_link(req: EcommerceLinkCreateReq, u=Depends(get_curre
     if req.is_permanent and req.fixed_amount and req.fixed_amount > 0:
         raise HTTPException(400, "Les liens permanents ne doivent pas avoir de montant fixe")
     
+    webhook_url = _validate_public_http_url(req.webhook_url, "webhook_url") if req.webhook_url else None
+    return_url = _validate_public_http_url(req.return_url, "return_url") if req.return_url else None
     link_code = gen_ecommerce_link_code()
     n = now_iso()
     
@@ -185,6 +231,9 @@ async def create_ecommerce_link(req: EcommerceLinkCreateReq, u=Depends(get_curre
         "currency": req.currency.upper(),
         "description": req.description,
         "status": "active",
+        "webhook_url": webhook_url,
+        "webhook_secret": "whsec_" + secrets.token_hex(24),
+        "return_url": return_url,
         "expires_at": expires_at,
         "total_transactions": 0,
         "total_volume": 0.0,
@@ -207,6 +256,23 @@ async def create_ecommerce_link(req: EcommerceLinkCreateReq, u=Depends(get_curre
         } if not req.is_permanent else {
             "permanent": "Ce lien n'expire pas. Le site doit fournir le montant et le numéro de téléphone à chaque transaction."
         }
+    }
+
+
+@router.get("/ecommerce-links/{link_code}/embed-code")
+async def get_ecommerce_embed_code(link_code: str, origin: str, u=Depends(get_current_user)):
+    """Ready-to-paste integration code (HTML/JS form, PHP and Node.js webhook receivers) for a link."""
+    link = await db.ecommerce_links.find_one({"link_code": link_code, "user_id": u["id"]}, {"_id": 0})
+    if not link:
+        raise HTTPException(404, "Lien e-commerce non trouvé")
+    from urllib.parse import urlparse
+    parsed = urlparse(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise HTTPException(400, "origin invalide")
+    from utils.ecommerce_snippets import build_snippets
+    return {
+        "snippets": build_snippets(link, f"{parsed.scheme}://{parsed.netloc}"),
+        "webhook_url": link.get("webhook_url"),
     }
 
 
@@ -233,6 +299,7 @@ async def get_ecommerce_link_public(link_code: str):
         "currency": link["currency"],
         "description": link["description"],
         "creator_name": link["creator_name"],
+        "return_url": link.get("return_url"),
         "requires_sender_phone": True,  # Always required
         "requires_amount": link["is_permanent"],  # Only for permanent links
         "requires_receiver_phone": link["link_type"] == "send"  # Only for send links
@@ -240,11 +307,21 @@ async def get_ecommerce_link_public(link_code: str):
 
 
 @router.post("/ecommerce-links/{link_code}/request-code")
-async def request_validation_code(link_code: str, sender_phone: str):
-    """Request a validation code for an e-commerce payment (sent to sender's Monity account)"""
+async def request_validation_code(
+    link_code: str,
+    sender_phone: str = None,
+    sender_email: str = None,
+    channel: str = "auto",
+):
+    """Send a validation code to the customer by e-mail, SMS, WhatsApp or in the Monity app.
+    The customer is identified by phone number or, when the merchant site has none, by e-mail."""
+    if channel not in ("auto", "email", "sms", "whatsapp", "app"):
+        raise HTTPException(400, "Canal invalide (auto, email, sms, whatsapp, app)")
     link = await db.ecommerce_links.find_one({"link_code": link_code})
     if not link:
         raise HTTPException(404, "Lien e-commerce non trouvé")
+    if link["link_type"] == "receive" and not sender_phone and not sender_email:
+        raise HTTPException(400, "Numéro de téléphone ou adresse e-mail requis")
     
     if link["status"] != "active":
         raise HTTPException(400, f"Ce lien est {link['status']}")
@@ -254,13 +331,28 @@ async def request_validation_code(link_code: str, sender_phone: str):
         if datetime.fromisoformat(link["expires_at"].replace('Z', '+00:00')) < datetime.now(timezone.utc):
             raise HTTPException(400, "Ce lien a expiré")
     
-    # Find the sender's account
-    sender = await db.users.find_one({"phone": sender_phone})
+    # Find the customer's account (phone first, then e-mail)
+    sender = None
+    if link["link_type"] == "send":
+        # The code always goes to the link owner, whoever opens the link
+        sender = await db.users.find_one({"id": link["user_id"]})
+        sender_phone = sender.get("phone") if sender else None
+    if not sender and sender_phone:
+        sender = await db.users.find_one({"phone": sender_phone})
+    if not sender and sender_email:
+        sender = await db.users.find_one({"email": {"$regex": f"^{re.escape(sender_email.strip())}$", "$options": "i"}})
     if not sender:
-        raise HTTPException(404, "Ce numéro de téléphone n'est pas enregistré sur Monity. L'utilisateur doit d'abord créer un compte.")
+        raise HTTPException(404, "Aucun compte Monity trouvé pour ces informations. Le client doit d'abord créer un compte.")
     
-    if sender.get("phone_verified") is False:
+    if sender.get("phone_verified") is False and not (sender_email and sender.get("email")):
         raise HTTPException(403, "Le numéro de téléphone de ce compte n'est pas confirmé")
+
+    if channel == "auto":
+        channel = "sms" if sender.get("phone") and sender_phone else "email"
+    if channel == "email" and not sender.get("email"):
+        raise HTTPException(400, "Ce compte n'a pas d'adresse e-mail")
+    if channel in ("sms", "whatsapp") and not sender.get("phone"):
+        raise HTTPException(400, "Ce compte n'a pas de numéro de téléphone")
     
     # Generate validation code
     from utils.otp_settings import get_otp_settings
@@ -268,19 +360,37 @@ async def request_validation_code(link_code: str, sender_phone: str):
     validation_code = gen_otp()
     expires_at = (datetime.now(timezone.utc) + timedelta(minutes=otp_minutes)).isoformat()
     
-    # Store the validation code
+    # Store the validation code, bound to the account
     await db.ecommerce_validations.insert_one({
         "id": gen_id(),
         "link_code": link_code,
         "user_id": sender["id"],
-        "user_phone": sender_phone,
+        "user_phone": sender.get("phone"),
         "code": validation_code,
+        "channel": channel,
         "expires_at": expires_at,
         "used": False,
         "created_at": now_iso()
     })
-    
-    # Send notification to user's Monity account
+
+    text = f"Monity: code de validation pour votre paiement {link['description']}: {validation_code} (valide {otp_minutes} min). Ne le partagez pas."
+    country = sender.get("country")
+    delivered = True
+    if channel == "email":
+        from utils.email import send_email
+        try:
+            await send_email(sender["email"], "Code de validation de paiement Monity", text, country)
+        except Exception as e:
+            logger.error(f"E-commerce code e-mail failed: {e}")
+            delivered = False
+    elif channel == "whatsapp":
+        from utils.whatsapp import send_whatsapp_otp
+        delivered = bool((await send_whatsapp_otp(sender["phone"], validation_code, False, country)).get("success"))
+    elif channel == "sms":
+        from routes.sms_gateway import send_sms_via_gateway
+        delivered = bool((await send_sms_via_gateway(sender["phone"], text, country)).get("success"))
+
+    # Always available in the customer's Monity account as well
     await db.notifications.insert_one({
         "id": gen_id(),
         "user_id": sender["id"],
@@ -297,20 +407,144 @@ async def request_validation_code(link_code: str, sender_phone: str):
         "created_at": now_iso()
     })
     
+    if not delivered and channel != "app":
+        raise HTTPException(502, "Envoi du code impossible par ce canal. Essayez un autre canal ou consultez l'application Monity.")
+
+    target = {"email": sender.get("email"), "sms": sender.get("phone"), "whatsapp": sender.get("phone")}.get(channel)
+    masked = (target[:3] + "****" + target[-2:]) if target else "votre compte Monity"
     return {
-        "message": "Code de validation envoyé dans le compte Monity de l'utilisateur",
+        "message": "Code de validation envoyé",
+        "channel": channel,
+        "sent_to": masked,
         "expires_in_minutes": otp_minutes,
-        "user_phone": sender_phone[:6] + "****"  # Masked phone
     }
 
 
-@router.post("/ecommerce-links/{link_code}/receive")
-async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
-    """Process payment via e-commerce link (sender pays to link creator)"""
+def _webauthn_rp_id(request: Request) -> str:
+    return os.environ.get("WEBAUTHN_RP_ID") or request.headers.get("host", "localhost").split(":")[0]
+
+
+def _webauthn_origin(request: Request) -> str:
+    if os.environ.get("WEBAUTHN_ORIGIN"):
+        return os.environ["WEBAUTHN_ORIGIN"]
+    return f"{request.headers.get('x-forwarded-proto', 'https')}://{request.headers.get('host', 'localhost')}"
+
+
+async def _find_ecommerce_customer(phone: str = None, email: str = None):
+    user = None
+    if phone:
+        user = await db.users.find_one({"phone": phone})
+    if not user and email:
+        user = await db.users.find_one({"email": {"$regex": f"^{re.escape(email.strip())}$", "$options": "i"}})
+    return user
+
+
+async def _get_active_receive_link(link_code: str) -> dict:
     link = await db.ecommerce_links.find_one({"link_code": link_code})
-    if not link:
+    if not link or link["link_type"] != "receive":
         raise HTTPException(404, "Lien e-commerce non trouvé")
-    
+    if link["status"] != "active":
+        raise HTTPException(400, f"Ce lien est {link['status']}")
+    if link["expires_at"] and datetime.fromisoformat(link["expires_at"].replace('Z', '+00:00')) < datetime.now(timezone.utc):
+        raise HTTPException(400, "Ce lien a expiré")
+    return link
+
+
+@router.post("/ecommerce-links/{link_code}/biometric/options")
+async def ecommerce_biometric_options(link_code: str, request: Request, sender_phone: str = None, sender_email: str = None):
+    """WebAuthn challenge so the customer can confirm with a fingerprint / face instead of a code."""
+    from webauthn import generate_authentication_options
+    from webauthn.helpers import bytes_to_base64url, base64url_to_bytes
+    from webauthn.helpers.structs import (
+        PublicKeyCredentialDescriptor, AuthenticatorTransport, UserVerificationRequirement
+    )
+    await _get_active_receive_link(link_code)
+    user = await _find_ecommerce_customer(sender_phone, sender_email)
+    if not user:
+        raise HTTPException(404, "Aucun compte Monity trouvé pour ces informations")
+    creds = await db.webauthn_credentials.find({"user_id": user["id"]}).to_list(10)
+    if not creds:
+        raise HTTPException(400, "Aucune empreinte digitale configurée sur ce compte")
+
+    allow = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(c["credential_id"]),
+                                           transports=[AuthenticatorTransport.INTERNAL]) for c in creds]
+    rp_id = _webauthn_rp_id(request)
+    options = generate_authentication_options(
+        rp_id=rp_id, allow_credentials=allow,
+        user_verification=UserVerificationRequirement.REQUIRED, timeout=60000
+    )
+    await db.webauthn_challenges.update_one(
+        {"user_id": user["id"], "type": f"ecommerce:{link_code}"},
+        {"$set": {
+            "challenge": bytes_to_base64url(options.challenge),
+            "rp_id": rp_id,
+            "origin": _webauthn_origin(request),
+            "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        }},
+        upsert=True
+    )
+    return {
+        "challenge": bytes_to_base64url(options.challenge),
+        "timeout": options.timeout,
+        "rpId": rp_id,
+        "allowCredentials": [{"type": "public-key", "id": bytes_to_base64url(c.id), "transports": ["internal"]} for c in allow],
+        "userVerification": "required",
+        "user_id": user["id"],
+    }
+
+
+@router.post("/ecommerce-links/{link_code}/biometric/verify")
+async def ecommerce_biometric_verify(link_code: str, req: EcommerceBiometricVerifyReq):
+    """Verify the fingerprint assertion; on success returns a one-time validation code for /receive."""
+    from webauthn import verify_authentication_response
+    from webauthn.helpers import base64url_to_bytes
+    await _get_active_receive_link(link_code)
+    challenge_doc = await db.webauthn_challenges.find_one({"user_id": req.user_id, "type": f"ecommerce:{link_code}"})
+    if not challenge_doc or challenge_doc["expires_at"] < now_iso():
+        raise HTTPException(400, "Session biométrique expirée")
+    credential = await db.webauthn_credentials.find_one({"user_id": req.user_id, "credential_id": req.rawId})
+    if not credential:
+        raise HTTPException(400, "Empreinte non reconnue")
+    try:
+        verification = verify_authentication_response(
+            credential={
+                "id": req.id, "rawId": req.rawId,
+                "response": {
+                    "clientDataJSON": req.response.get("clientDataJSON"),
+                    "authenticatorData": req.response.get("authenticatorData"),
+                    "signature": req.response.get("signature"),
+                    "userHandle": req.response.get("userHandle"),
+                },
+                "type": req.type, "authenticatorAttachment": "platform",
+            },
+            expected_challenge=base64url_to_bytes(challenge_doc["challenge"]),
+            expected_rp_id=challenge_doc["rp_id"],
+            expected_origin=challenge_doc["origin"],
+            credential_public_key=base64url_to_bytes(credential["public_key"]),
+            credential_current_sign_count=credential.get("sign_count", 0),
+            require_user_verification=True,
+        )
+    except Exception as e:
+        raise HTTPException(400, f"Échec de la vérification biométrique: {e}")
+
+    await db.webauthn_credentials.update_one(
+        {"id": credential["id"]}, {"$set": {"sign_count": verification.new_sign_count, "last_used_at": now_iso()}})
+    await db.webauthn_challenges.delete_one({"user_id": req.user_id, "type": f"ecommerce:{link_code}"})
+
+    user = await db.users.find_one({"id": req.user_id})
+    code = gen_otp()
+    await db.ecommerce_validations.insert_one({
+        "id": gen_id(), "link_code": link_code, "user_id": req.user_id, "user_phone": user.get("phone") if user else None,
+        "code": code, "channel": "biometric",
+        "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
+        "used": False, "created_at": now_iso()
+    })
+    return {"validation_code": code}
+
+
+async def _process_ecommerce_receive(link: dict, req: EcommerceLinkPayReq):
+    """Process payment via e-commerce link (sender pays to link creator)"""
+    link_code = link["link_code"]
     if link["status"] != "active":
         raise HTTPException(400, f"Ce lien est {link['status']}")
     
@@ -323,14 +557,18 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
             raise HTTPException(400, "Ce lien a expiré")
     
     # Find sender account
-    sender = await db.users.find_one({"phone": req.sender_phone})
+    sender = None
+    if req.sender_phone:
+        sender = await db.users.find_one({"phone": req.sender_phone})
+    if not sender and req.sender_email:
+        sender = await db.users.find_one({"email": {"$regex": f"^{re.escape(req.sender_email.strip())}$", "$options": "i"}})
     if not sender:
-        raise HTTPException(404, "Compte expéditeur non trouvé")
+        raise HTTPException(404, "Compte client non trouvé")
     
     # Validate the code
     validation = await db.ecommerce_validations.find_one({
         "link_code": link_code,
-        "user_phone": req.sender_phone,
+        "user_id": sender["id"],
         "code": req.validation_code,
         "used": False
     })
@@ -349,10 +587,14 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
     else:
         amount = link["fixed_amount"]
     
+    currency = link["currency"]
+    if link["is_permanent"] and req.currency:
+        currency = req.currency.upper()
+
     # Check sender balance
-    wallet = await db.wallets.find_one({"user_id": sender["id"], "currency": link["currency"]})
+    wallet = await db.wallets.find_one({"user_id": sender["id"], "currency": currency})
     if not wallet or wallet["balance"] < amount:
-        raise HTTPException(400, f"Solde insuffisant. Disponible: {wallet['balance'] if wallet else 0} {link['currency']}")
+        raise HTTPException(400, f"Solde insuffisant. Disponible: {wallet['balance'] if wallet else 0} {currency}")
     
     # Calculate fee (1% for e-commerce)
     fee = round(amount * 0.01, 2)
@@ -367,15 +609,15 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
     await db.ecommerce_validations.update_one({"id": validation["id"]}, {"$set": {"used": True, "used_at": n}})
     
     # Deduct from sender
-    await db.wallets.update_one({"user_id": sender["id"], "currency": link["currency"]}, {"$inc": {"balance": -total}})
+    await db.wallets.update_one({"user_id": sender["id"], "currency": currency}, {"$inc": {"balance": -total}})
     
     # Credit link creator
-    receiver_wallet = await db.wallets.find_one({"user_id": link["user_id"], "currency": link["currency"]})
+    receiver_wallet = await db.wallets.find_one({"user_id": link["user_id"], "currency": currency})
     if receiver_wallet:
-        await db.wallets.update_one({"user_id": link["user_id"], "currency": link["currency"]}, {"$inc": {"balance": amount}})
+        await db.wallets.update_one({"user_id": link["user_id"], "currency": currency}, {"$inc": {"balance": amount}})
     else:
         await db.wallets.insert_one({
-            "id": gen_id(), "user_id": link["user_id"], "currency": link["currency"],
+            "id": gen_id(), "user_id": link["user_id"], "currency": currency,
             "balance": amount, "is_primary": False, "created_at": n
         })
     
@@ -401,11 +643,12 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
         "receiver_country": receiver.get("country", "CD") if receiver else "CD",
         "amount": amount,
         "fee": fee,
-        "currency": link["currency"],
+        "currency": currency,
         "type": "ecommerce_receive",
         "status": "completed",
         "description": f"Paiement e-commerce: {link['description']}",
         "ecommerce_link_code": link_code,
+        "order_ref": req.order_ref,
         "created_at": n,
         "completed_at": n
     })
@@ -414,7 +657,7 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
     await db.notifications.insert_one({
         "id": gen_id(),
         "user_id": sender["id"],
-        "message": f"Paiement e-commerce de {amount} {link['currency']} effectué vers {link['creator_name']}",
+        "message": f"Paiement e-commerce de {amount} {currency} effectué vers {link['creator_name']}",
         "type": "ecommerce_payment_sent",
         "is_read": False,
         "created_at": n
@@ -423,7 +666,7 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
     await db.notifications.insert_one({
         "id": gen_id(),
         "user_id": link["user_id"],
-        "message": f"Paiement e-commerce de {amount} {link['currency']} reçu de {sender['name']}",
+        "message": f"Paiement e-commerce de {amount} {currency} reçu de {sender['name']}",
         "type": "ecommerce_payment_received",
         "is_read": False,
         "created_at": n
@@ -435,9 +678,40 @@ async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
         "amount": amount,
         "fee": fee,
         "total_debited": total,
-        "currency": link["currency"],
+        "currency": currency,
         "receiver_name": link["creator_name"]
     }
+
+
+@router.post("/ecommerce-links/{link_code}/receive")
+async def pay_via_ecommerce_link(link_code: str, req: EcommerceLinkPayReq):
+    """Process a customer payment and notify the merchant site of the outcome."""
+    link = await db.ecommerce_links.find_one({"link_code": link_code})
+    if not link:
+        raise HTTPException(404, "Lien e-commerce non trouvé")
+    if not req.sender_phone and not req.sender_email:
+        raise HTTPException(400, "Numéro de téléphone ou adresse e-mail requis")
+    try:
+        result = await _process_ecommerce_receive(link, req)
+    except HTTPException as e:
+        # A wrong/expired code can be retried by the customer: not a final failure.
+        if e.status_code != 401:
+            await notify_merchant(link, "payment.failed", {
+                "status": "failed",
+                "order_ref": req.order_ref,
+                "amount": req.amount if link["is_permanent"] else link["fixed_amount"],
+                "currency": (req.currency or link["currency"]).upper() if link["is_permanent"] else link["currency"],
+                "reason": e.detail,
+            })
+        raise
+    await notify_merchant(link, "payment.succeeded", {
+        "status": "succeeded",
+        "order_ref": req.order_ref,
+        "transaction_id": result["transaction_id"],
+        "amount": result["amount"],
+        "currency": result["currency"],
+    })
+    return {**result, "status": "succeeded", "order_ref": req.order_ref}
 
 
 @router.post("/ecommerce-links/{link_code}/send")

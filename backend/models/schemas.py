@@ -298,14 +298,27 @@ class EcommerceLinkCreateReq(BaseModel):
     fixed_amount: Optional[float] = None  # Only for temporary links
     currency: str = "USD"
     description: str
-    # For security, validation code is sent to the payer's account
+    webhook_url: Optional[str] = None  # Merchant URL notified of success/failure
+    return_url: Optional[str] = None  # Default page the customer returns to
 
 
 class EcommerceLinkPayReq(BaseModel):
     """Pay via an e-commerce link"""
-    sender_phone: str  # Phone number of the person making the payment
+    sender_phone: Optional[str] = None  # Customer phone (or use sender_email)
+    sender_email: Optional[str] = None  # Customer e-mail (when no phone on the merchant site)
     amount: Optional[float] = None  # Required for permanent links (no fixed amount)
-    validation_code: str  # OTP code sent to sender's Monity account
+    currency: Optional[str] = None  # Currency chosen by the merchant site (permanent links)
+    order_ref: Optional[str] = None  # Merchant order reference, echoed back in the webhook
+    validation_code: str  # OTP code sent by e-mail / SMS / WhatsApp / Monity app
+
+
+class EcommerceBiometricVerifyReq(BaseModel):
+    """WebAuthn assertion confirming an e-commerce payment"""
+    user_id: str
+    id: str
+    rawId: str
+    response: dict
+    type: str
 
 
 class EcommerceLinkSendReq(BaseModel):
