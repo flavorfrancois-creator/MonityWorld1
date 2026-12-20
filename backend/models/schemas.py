@@ -300,6 +300,7 @@ class EcommerceLinkCreateReq(BaseModel):
     description: str
     webhook_url: Optional[str] = None  # Merchant URL notified of success/failure
     return_url: Optional[str] = None  # Default page the customer returns to
+    site_id: Optional[str] = None  # Approved site (paid e-commerce service)
 
 
 class EcommerceLinkPayReq(BaseModel):

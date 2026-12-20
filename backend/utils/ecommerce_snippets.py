@@ -32,7 +32,7 @@ HTML_TEMPLATE = """<!-- Monity World - Paiement e-commerce : collez ce bloc dans
     var q = new URLSearchParams({
       phone: phone, email: email,
       amount: el("monity-amount").value, currency: el("monity-currency").value,
-      ref: (d && d.ref) || "", embed: "1"
+      ref: (d && d.ref) || "", embed: "1", site: location.origin
     });
     var w = window.open(ORIGIN + "/ecommerce/" + LINK + "?" + q.toString(), "monity_pay",
       "width=460,height=720");
