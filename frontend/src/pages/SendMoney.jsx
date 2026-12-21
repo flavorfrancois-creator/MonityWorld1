@@ -13,7 +13,7 @@ import { Badge } from '../components/ui/badge';
 import { 
   ArrowRight, Send, Plus, Download, CheckCircle2, User, Phone, DollarSign, 
   FileText, ArrowLeft, Loader2, Wallet, RefreshCw, ArrowRightLeft, AlertCircle,
-  ArrowDownRight
+  ArrowDownRight, Mail
 } from 'lucide-react';
 
 const CURRENCY_SYMBOLS = { USD: '$', EUR: '€', XAF: 'FCFA', XOF: 'FCFA', GBP: '£', CNY: '¥', CDF: 'FC', NGN: '₦', GHS: '₵', RUB: '₽', MGA: 'Ar' };
@@ -41,7 +41,7 @@ function SendMoneyFlow({ currencies, wallets, user }) {
   
   const [form, setForm] = useState({ 
     receiver_phone: '', 
-    receiver_account: '', 
+    receiver_email: '', 
     amount: '', 
     currency: defaultCurrency,  // Source wallet currency
     target_currency: '',  // Target currency (empty = same as source)
@@ -79,7 +79,7 @@ function SendMoneyFlow({ currencies, wallets, user }) {
 
   // Fetch transfer preview with conversion info
   const fetchPreview = async () => {
-    const receiver = form.method === 'phone' ? form.receiver_phone : form.receiver_account;
+    const receiver = form.method === 'phone' ? form.receiver_phone : form.receiver_email;
     if (!receiver) { toast.error('Entrez un destinataire'); return; }
     if (!form.amount || parseFloat(form.amount) <= 0) { toast.error('Montant invalide'); return; }
     
@@ -92,7 +92,7 @@ function SendMoneyFlow({ currencies, wallets, user }) {
         description: form.description,
       };
       if (form.method === 'phone') payload.receiver_phone = form.receiver_phone;
-      else payload.receiver_account = form.receiver_account;
+      else payload.receiver_email = form.receiver_email.trim();
 
       const res = await API.post('/wallet/transfer/preview', payload);
       setPreview(res.data);
@@ -120,7 +120,7 @@ function SendMoneyFlow({ currencies, wallets, user }) {
         description: form.description,
       };
       if (form.method === 'phone') payload.receiver_phone = form.receiver_phone;
-      else payload.receiver_account = form.receiver_account;
+      else payload.receiver_email = form.receiver_email.trim();
 
       const res = await API.post('/wallet/transfer', payload);
       setResult(res.data);
@@ -154,7 +154,7 @@ function SendMoneyFlow({ currencies, wallets, user }) {
         <div className="flex justify-between"><span className="text-sm font-semibold text-foreground">Statut</span><span className={`text-sm font-medium ${result?.status === 'completed' ? 'text-green-400' : 'text-yellow-400'}`}>{result?.status === 'completed' ? 'Complété' : 'En attente de validation'}</span></div>
       </div>
       <div className="flex gap-3 mt-4">
-        <Button variant="outline" className="flex-1" onClick={() => { setStep(0); setForm({ receiver_phone: '', receiver_account: '', amount: '', currency: wallets[0]?.currency || 'USD', target_currency: '', description: '', method: 'phone' }); setPreview(null); }}>Nouveau transfert</Button>
+        <Button variant="outline" className="flex-1" onClick={() => { setStep(0); setForm({ receiver_phone: '', receiver_email: '', amount: '', currency: wallets[0]?.currency || 'USD', target_currency: '', description: '', method: 'phone' }); setPreview(null); }}>Nouveau transfert</Button>
         <Button className="flex-1 btn-primary-glow" onClick={() => navigate('/history')}>Voir historique</Button>
       </div>
     </div>
@@ -171,7 +171,7 @@ function SendMoneyFlow({ currencies, wallets, user }) {
           <Tabs value={form.method} onValueChange={v => setForm({...form, method: v})}>
             <TabsList className="w-full bg-secondary/50">
               <TabsTrigger value="phone" className="flex-1 text-xs">Par téléphone</TabsTrigger>
-              <TabsTrigger value="account" className="flex-1 text-xs">Par {label('account_number_short')}</TabsTrigger>
+              <TabsTrigger value="email" className="flex-1 text-xs">Par e-mail</TabsTrigger>
             </TabsList>
             <TabsContent value="phone" className="mt-4">
               <div className="relative">
@@ -179,14 +179,14 @@ function SendMoneyFlow({ currencies, wallets, user }) {
                 <Input value={form.receiver_phone} onChange={e => setForm({...form, receiver_phone: e.target.value})} placeholder="+243 XXX XXX XXX" className="pl-10 h-11" data-testid="send-phone-input" />
               </div>
             </TabsContent>
-            <TabsContent value="account" className="mt-4">
+            <TabsContent value="email" className="mt-4">
               <div className="relative">
-                <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input value={form.receiver_account} onChange={e => setForm({...form, receiver_account: e.target.value})} placeholder={label('account_number')} className="pl-10 h-11" data-testid="send-account-input" />
+                <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input type="email" value={form.receiver_email} onChange={e => setForm({...form, receiver_email: e.target.value})} placeholder="adresse@email.com" className="pl-10 h-11" data-testid="send-email-input" />
               </div>
             </TabsContent>
           </Tabs>
-          <Button className="w-full h-11 btn-primary-glow" onClick={() => { const t2 = form.method === 'phone' ? form.receiver_phone : form.receiver_account; if (!t2) { toast.error('Entrez un destinataire'); return; } setStep(1); }} data-testid="send-next-step1-btn">
+          <Button className="w-full h-11 btn-primary-glow" onClick={() => { const t2 = form.method === 'phone' ? form.receiver_phone : form.receiver_email; if (!t2) { toast.error('Entrez un destinataire'); return; } setStep(1); }} data-testid="send-next-step1-btn">
             Continuer <ArrowRight size={16} className="ml-2" />
           </Button>
         </div>

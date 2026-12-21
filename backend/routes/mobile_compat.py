@@ -64,6 +64,8 @@ async def transactions_transfer_alias(req: TransferReq, u=Depends(get_current_us
         receiver = await db.users.find_one({"phone": req.receiver_phone})
     elif req.receiver_account:
         receiver = await db.users.find_one({"account_number": req.receiver_account})
+    elif req.receiver_email:
+        receiver = await db.users.find_one({"email": req.receiver_email.strip().lower()})
     if not receiver: raise HTTPException(404, "Destinataire non trouvé")
     if receiver["id"] == u["id"]: raise HTTPException(400, "Auto-transfert interdit")
     if receiver.get("role") in NON_CLIENT_ROLES: raise HTTPException(404, "Destinataire non trouvé")
