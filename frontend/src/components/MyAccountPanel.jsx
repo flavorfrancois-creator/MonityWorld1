@@ -8,7 +8,7 @@ import { Label } from './ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { AssignmentRequestButton, AssignmentRequestsInbox } from './AssignmentRequests';
-import { Camera, Lock, Mail, Phone, Trash2, User } from 'lucide-react';
+import { Camera, Eye, EyeOff, Hash, Lock, Mail, Phone, Trash2, User } from 'lucide-react';
 
 const errMsg = (e, fallback) => e?.response?.data?.detail || fallback;
 const imageUrl = (p) => (p ? (p.startsWith('http') ? p : `${process.env.REACT_APP_BACKEND_URL || ''}${p}`) : undefined);
@@ -32,6 +32,7 @@ export default function MyAccountPanel({ basics = true }) {
   const { user, refreshUser, logout } = useAuth();
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [pw, setPw] = useState({ current_password: '', new_password: '' });
   const [email, setEmail] = useState({ value: '', password: '', sent: false });
@@ -136,6 +137,25 @@ export default function MyAccountPanel({ basics = true }) {
             <Input type="password" placeholder="Mot de passe actuel" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} />
             <Input type="password" placeholder="Nouveau mot de passe (6 caractères min.)" value={pw.new_password} onChange={(e) => setPw({ ...pw, new_password: e.target.value })} />
             <Button size="sm" onClick={changePassword} disabled={busy || !pw.current_password || pw.new_password.length < 6}>Changer le mot de passe</Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!basics && user?.account_number && (
+        <Card data-testid="account-number-card">
+          <CardHeader>
+            <div className="flex items-center gap-3">
+              <Hash size={18} className="text-primary" />
+              <div><CardTitle className="text-base">Numéro de compte</CardTitle><CardDescription className="text-xs">Informations du compte</CardDescription></div>
+            </div>
+          </CardHeader>
+          <CardContent className="flex items-center justify-between gap-2">
+            <span className="font-mono text-foreground" data-testid="account-number-value">
+              {showAccount ? user.account_number : '•'.repeat(user.account_number.length)}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => setShowAccount(v => !v)} data-testid="toggle-account-number">
+              {showAccount ? <><EyeOff size={14} className="mr-1" />Masquer</> : <><Eye size={14} className="mr-1" />Afficher</>}
+            </Button>
           </CardContent>
         </Card>
       )}
