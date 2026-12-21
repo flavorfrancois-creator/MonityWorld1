@@ -14,6 +14,7 @@ router = APIRouter(tags=["Transactions"])
 class TransferReq(BaseModel):
     receiver_phone: Optional[str] = None
     receiver_account: Optional[str] = None
+    receiver_email: Optional[str] = None
     amount: float
     currency: str = "USD"
     target_currency: Optional[str] = None
@@ -58,6 +59,8 @@ def setup_transactions_routes(db, get_current_user, get_transaction_rule, get_in
             receiver = await db.users.find_one({"phone": req.receiver_phone})
         elif req.receiver_account:
             receiver = await db.users.find_one({"account_number": req.receiver_account})
+        elif req.receiver_email:
+            receiver = await db.users.find_one({"email": req.receiver_email.strip().lower()})
         
         if not receiver:
             raise HTTPException(404, "Destinataire non trouvé")

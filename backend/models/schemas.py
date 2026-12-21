@@ -52,6 +52,7 @@ class ProfileUpdateReq(BaseModel):
 class TransferReq(BaseModel):
     receiver_phone: Optional[str] = None
     receiver_account: Optional[str] = None
+    receiver_email: Optional[str] = None
     amount: float
     currency: str = "USD"  # Source currency (from sender's wallet)
     target_currency: Optional[str] = None  # Destination currency (if different from source)
