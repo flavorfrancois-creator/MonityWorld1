@@ -20,6 +20,7 @@ const ADMIN_NAV = [
   { path: '/admin/accounting', icon: FileSpreadsheet, label: 'Export Comptable', permission: 'transactions.export' },
   { path: '/admin/currencies', icon: Globe, label: 'Devises & Taux', permission: 'currencies.view' },
   { path: '/admin/countries', icon: MapPin, label: 'Pays', permission: 'countries.view' },
+  { path: '/admin/client-dashboards', icon: MapPin, label: 'Dashboards clients', permission: 'countries.view' },
   { path: '/admin/country-services', icon: ToggleRight, label: 'Services par Pays', permission: 'services_country.view' },
   { path: '/admin/ecommerce-service', icon: Globe, label: 'Liens E-commerce', permission: 'services_country.view' },
   { path: '/admin/country-currencies', icon: Coins, label: 'Devises par Pays', permission: 'currencies_country.view' },

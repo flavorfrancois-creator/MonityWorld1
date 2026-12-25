@@ -38,6 +38,11 @@ export default function Dashboard() {
   const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showBalance, setShowBalance] = useState(true);
+  const [design, setDesign] = useState('classique');
+
+  useEffect(() => {
+    API.get('/dashboard-design').then(r => setDesign(r.data?.design || 'classique')).catch(() => {});
+  }, []);
 
   const fetchAll = useCallback(async () => {
     try {
@@ -85,7 +90,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="p-4 lg:p-6 space-y-6 max-w-4xl">
+    <div className={`p-4 lg:p-6 space-y-6 max-w-4xl client-dash client-dash--${design}`} data-testid="client-dashboard">
       {/* Header */}
       <div className="animate-fade-in-up">
         <p className="text-muted-foreground text-sm">{greeting()},</p>
