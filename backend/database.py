@@ -49,12 +49,13 @@ def verify_pw(p: str, h: str) -> bool:
         return bcrypt.checkpw(p.encode(), h.encode())
     except (TypeError, ValueError):
         return False
-def gen_otp(): return ''.join(random.choices(string.digits, k=6))
-def gen_account(): return ''.join(random.choices(string.digits, k=10))
-def gen_ref(name): return name[:3].upper() + ''.join(random.choices(string.ascii_uppercase + string.digits, k=5))
-def gen_barcode(): return 'MVC' + ''.join(random.choices(string.ascii_uppercase + string.digits, k=13))
-def gen_nfc_code(): return 'NFC' + ''.join(random.choices(string.ascii_uppercase + string.digits, k=10))
-def gen_printed_card_number(): return '-'.join([''.join(random.choices(string.digits, k=4)) for _ in range(4)])
+_sr = random.SystemRandom()
+def gen_otp(): return ''.join(_sr.choices(string.digits, k=6))
+def gen_account(): return ''.join(_sr.choices(string.digits, k=10))
+def gen_ref(name): return name[:3].upper() + ''.join(_sr.choices(string.ascii_uppercase + string.digits, k=5))
+def gen_barcode(): return 'MVC' + ''.join(_sr.choices(string.ascii_uppercase + string.digits, k=13))
+def gen_nfc_code(): return 'NFC' + ''.join(_sr.choices(string.ascii_uppercase + string.digits, k=10))
+def gen_printed_card_number(): return '-'.join([''.join(_sr.choices(string.digits, k=4)) for _ in range(4)])
 def gen_reset_token(): return secrets.token_urlsafe(32)
 
 
