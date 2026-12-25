@@ -176,3 +176,33 @@ html[data-dashboard="analytics"] .admin-dash [class*="rounded-xl"][class*="bg-ca
 .account-hero { background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-2, var(--primary)))); }
 .my-account > [class*="rounded"] { border-radius: 1.5rem; }
 .my-account [data-state], .my-account .rounded-lg.border { border-radius: 1.5rem; box-shadow: 0 6px 24px -12px rgb(0 0 0 / .35); }
+/* Design Pulse : cadre violet et cartes blanches */
+.pulse-card { background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 1.5rem; padding: 1.25rem; box-shadow: 0 8px 24px -14px rgb(0 0 0 / .3); }
+html[data-dashboard="pulse"] .admin-sidebar { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-right: 0; border-radius: 0 1.75rem 1.75rem 0; }
+html[data-dashboard="pulse"] .admin-sidebar * { border-color: rgb(255 255 255 / .2); }
+html[data-dashboard="pulse"] .admin-sidebar [class*="text-muted-foreground"] { color: rgb(255 255 255 / .75); }
+/* Design Glass : verre lavande */
+.glass-card { background: hsl(var(--card) / .6); backdrop-filter: blur(14px); border: 1px solid hsl(var(--primary) / .15); border-radius: 1.75rem; box-shadow: 0 10px 30px -15px hsl(var(--primary) / .35); }
+html[data-dashboard="glass"] .admin-sidebar { background: linear-gradient(180deg, hsl(var(--primary) / .12), hsl(var(--primary-2, var(--primary)) / .08)); backdrop-filter: blur(14px); border-radius: 0 1.75rem 1.75rem 0; }
+html[data-dashboard="glass"] .admin-dash { background: radial-gradient(circle at 80% 0%, hsl(var(--primary) / .12), transparent 55%); }
+
+/* Designs Cyber et Frost */
+.cyber-wrap { background: #0a0a0f; }
+.cyber-card { background: #111118; border: 1px solid rgb(255 255 255 / .08); border-radius: 1.25rem; padding: 1.25rem; }
+.frost-wrap { background: linear-gradient(135deg, hsl(var(--primary) / .18), hsl(var(--primary-2, var(--primary)) / .12)); }
+.frost-card { background: hsl(var(--card) / .55); backdrop-filter: blur(16px); border: 1px solid rgb(255 255 255 / .35); border-radius: 1.5rem; padding: 1.25rem; }
+
+/* Design du tableau de bord client (choisi par pays par l'administrateur) */
+.client-dash:not(.client-dash--classique) { border-radius: 2rem; }
+.client-dash:not(.client-dash--classique) .balance-card,
+.client-dash:not(.client-dash--classique) .rounded-2xl,
+.client-dash:not(.client-dash--classique) .rounded-xl { border-radius: 1.75rem; }
+.client-dash--analytics .balance-card { background: linear-gradient(135deg, hsl(var(--primary-2, 25 95% 53%)), hsl(var(--primary))); color: #fff; }
+.client-dash--analytics .balance-card * { color: #fff !important; }
+.client-dash--glass, .client-dash--frost { background: linear-gradient(135deg, hsl(var(--primary) / .16), hsl(var(--primary-2, var(--primary)) / .1)); }
+.client-dash--glass .balance-card, .client-dash--frost .balance-card { background: hsl(var(--card) / .55); backdrop-filter: blur(14px); border: 1px solid rgb(255 255 255 / .35); }
+.client-dash--pulse { border: 6px solid hsl(var(--primary)); }
+.client-dash--pastel .balance-card { background: hsl(330 80% 94%); }
+.client-dash--pastel .balance-card * { color: hsl(330 60% 30%) !important; }
+.client-dash--cyber { background: #0a0a0f; color: #e5e7eb; }
+.client-dash--cyber .balance-card { background: #111118; border: 1px solid rgb(255 255 255 / .1); }

@@ -5661,6 +5661,7 @@ from routes.mobile_sms import router as mobile_sms_router
 from routes.admin_rules import router as admin_rules_router
 from routes.admin_stats import router as admin_stats_router
 from routes.admin_countries import router as admin_countries_router
+from routes.country_dashboards import router as country_dashboards_router
 from routes.mobile_compat import router as mobile_compat_router
 from routes.sms_gateway import router as sms_gateway_router
 
@@ -5676,6 +5677,7 @@ app.include_router(nfc_bank_cards_router)
 app.include_router(mobile_sms_router)
 app.include_router(admin_rules_router)
 app.include_router(admin_stats_router)
+app.include_router(country_dashboards_router)
 app.include_router(admin_countries_router)
 app.include_router(mobile_compat_router)
 app.include_router(sms_gateway_router)
