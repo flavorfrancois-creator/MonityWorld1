@@ -5843,21 +5843,7 @@ async def startup():
 
 
 async def _startup_tasks():
-    # Merchant functionality now lives in the independent merchant1 app.
-    # Remove legacy merchant records and collections from this application.
-    merchant_users = await db.users.find({"role": "merchant"}, {"id": 1, "_id": 0}).to_list(10000)
-    merchant_ids = [user["id"] for user in merchant_users]
-    if merchant_ids:
-        await db.users.delete_many({"id": {"$in": merchant_ids}})
-        await db.merchants.delete_many({"user_id": {"$in": merchant_ids}})
-        await db.merchant_transactions.delete_many({"merchant_id": {"$in": merchant_ids}})
-        await db.invoices.delete_many({"merchant_id": {"$in": merchant_ids}})
-        await db.products.delete_many({"merchant_id": {"$in": merchant_ids}})
-    else:
-        await db.merchants.delete_many({})
-        await db.merchant_transactions.delete_many({})
-        await db.invoices.delete_many({})
-        await db.products.delete_many({})
+    # Les données marchands héritées se purgent avec backend/scripts/purge_merchant_data.py (export zip + --confirm).
 
     # Init object storage
     try:
