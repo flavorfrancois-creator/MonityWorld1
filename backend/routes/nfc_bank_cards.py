@@ -75,17 +75,16 @@ def is_subscription_expired(expiry_iso: str) -> bool:
         return True
 
 
-@router.post("/admin/nfc-cards/create")
-async def admin_create_nfc_card(req: NFCCardCreateReq, adm=Depends(get_admin_with_kyc)):
-    """Create NFC card with validity dates and PIN"""
-    if not is_original_primary_admin(adm):
-        raise HTTPException(403, "Seul l'administrateur principal peut creer des cartes NFC")
-    
-    # Validate PIN
-    if not req.card_pin or len(req.card_pin) != 4 or not req.card_pin.isdigit():
+async def create_card_document(req, adm, activity="nfc_card_create"):
+    """Création unique d'une carte autonome (virtuelle/NFC : même produit, même collection).
+    Le PIN et le type ne sont obligatoires que pour une carte physique (numéro de série NFC)."""
+    pin = getattr(req, "card_pin", None)
+    card_type = getattr(req, "nfc_card_type", None) or "basic"
+    if pin is not None and (len(pin) != 4 or not pin.isdigit()):
         raise HTTPException(400, "Le PIN doit etre un code a 4 chiffres")
-    
-    # Validate NFC serial if provided
+    if req.nfc_serial_number and not pin:
+        raise HTTPException(400, "Le PIN a 4 chiffres est obligatoire pour une carte avec numero de serie NFC")
+
     nfc_serial = None
     printed_card_number = None
     if req.nfc_serial_number:
@@ -98,25 +97,18 @@ async def admin_create_nfc_card(req: NFCCardCreateReq, adm=Depends(get_admin_wit
         printed_card_number = gen_printed_card_number()
         while await db.virtual_cards.find_one({"printed_card_number": printed_card_number}):
             printed_card_number = gen_printed_card_number()
-    
-    # Get subscription fee for this card type
-    sub_fee = await db.nfc_subscription_fees.find_one({
-        "card_type": req.nfc_card_type,
-        "is_active": True
-    })
-    annual_fee = sub_fee["annual_fee"] if sub_fee else 10.0  # Default $10/year
+
+    sub_fee = await db.nfc_subscription_fees.find_one({"card_type": card_type, "is_active": True})
+    annual_fee = sub_fee["annual_fee"] if sub_fee else 10.0
     fee_currency = sub_fee["currency"] if sub_fee else "USD"
-    
-    barcode = gen_barcode()
-    nfc_code = gen_nfc_code()
-    
+
     doc = {
         "id": gen_id(),
         "user_id": None,
         "owner_name": None,
         "name": req.name,
-        "barcode": barcode,
-        "nfc_code": nfc_code,
+        "barcode": gen_barcode(),
+        "nfc_code": gen_nfc_code(),
         "nfc_serial_number": nfc_serial,
         "printed_card_number": printed_card_number,
         "currency": req.currency.upper(),
@@ -129,35 +121,39 @@ async def admin_create_nfc_card(req: NFCCardCreateReq, adm=Depends(get_admin_wit
         "is_locked": False,
         "is_physical": nfc_serial is not None,
         "is_standalone": True,
-        "nfc_card_type": req.nfc_card_type,
-        # Validity dates
-        "card_pin": req.card_pin,
-        "card_expiry_date": calculate_card_expiry(),  # MM/YYYY - 3 years
+        "nfc_card_type": card_type,
+        "card_pin": pin,
+        "card_expiry_date": calculate_card_expiry(),
         "card_expired": False,
-        # Subscription
-        "subscription_expiry": calculate_subscription_expiry(),  # 1 year
+        "subscription_expiry": calculate_subscription_expiry(),
         "subscription_active": True,
         "subscription_fee": annual_fee,
         "subscription_currency": fee_currency,
         "last_subscription_payment": now_iso(),
-        # Metadata
         "created_by_admin": adm["id"],
         "created_at": now_iso()
     }
-    
     await db.virtual_cards.insert_one(doc)
-    await log_admin_activity(adm, "create", "virtual_card", doc["id"], {"action": "nfc_card_create", "type": req.nfc_card_type})
-    
+    await log_admin_activity(adm, "create", "virtual_card", doc["id"], {"action": activity, "type": card_type})
     doc.pop("_id", None)
     return {
-        "message": "Carte NFC creee avec succes",
+        "message": "Carte creee avec succes",
         "card": doc,
         "validity": {
             "card_expiry": doc["card_expiry_date"],
             "subscription_expiry": doc["subscription_expiry"][:10],
             "annual_fee": f"{annual_fee} {fee_currency}"
-        }
+        },
+        "info": "Cette carte peut etre rechargee et utilisee sans compte. Le numero imprime permet de l'associer lors de la creation d'un compte."
     }
+
+
+@router.post("/admin/nfc-cards/create")
+async def admin_create_nfc_card(req: NFCCardCreateReq, adm=Depends(get_admin_with_kyc)):
+    """Alias conserve : meme creation que /admin/virtual-cards/standalone (reserve a l'admin principal)"""
+    if not is_original_primary_admin(adm):
+        raise HTTPException(403, "Seul l'administrateur principal peut creer des cartes NFC")
+    return await create_card_document(req, adm)
 
 
 @router.get("/admin/nfc-subscription-fees")

@@ -7,8 +7,8 @@ COUNTRIES = {
     "CD": {
         "name": "RD Congo",
         "phone_prefix": "+243",
-        "default_currency": "USD",
-        "secondary_currency": "CDF",
+        "default_currency": "CDF",
+        "secondary_currency": "USD",
         "virtual_card_price": 5.0,
         "card_price_currency": "USD"
     },

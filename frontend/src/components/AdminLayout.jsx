@@ -1,3 +1,4 @@
+import AppearanceSwitcher from './AppearanceSwitcher';
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -25,8 +26,7 @@ const ADMIN_NAV = [
   { path: '/admin/country-currencies', icon: Coins, label: 'Devises par Pays', permission: 'currencies_country.view' },
   { path: '/admin/partners', icon: Building2, label: 'Partenaires', permission: 'partners.view' },
   { path: '/admin/partner-rates', icon: Percent, label: 'Taux Partenaires', permission: 'partner_rates.view' },
-  { path: '/admin/nfc-limits', icon: Nfc, label: 'Limites NFC', permission: 'nfc_limits.view' },
-  { path: '/admin/virtual-cards', icon: Smartphone, label: 'Cartes Virtuelles', permission: 'virtual_cards.view' },
+  { path: '/admin/cards', icon: Smartphone, label: 'Cartes (virtuelles & NFC)', permission: 'virtual_cards.view' },
   { path: '/admin/transaction-rules', icon: Sliders, label: 'Règles & Frais', permission: 'rules_fees.view' },
   { path: '/admin/administrators', icon: Shield, label: 'Administrateurs', permission: 'admins.view' },
   { path: '/admin/client-deposit', icon: Banknote, label: 'Dépôt Client', permission: 'clients.deposit' },
@@ -34,7 +34,6 @@ const ADMIN_NAV = [
   { path: '/admin/api-integrations', icon: Plug, label: 'Intégrations API', permission: 'settings.view' },
   { path: '/admin/whatsapp', icon: MessageCircle, label: 'Connections', permission: 'primary_admin_only' },
   { path: '/admin/bank-cards', icon: Wallet, label: 'Cartes Bancaires', permission: 'primary_admin_only' },
-  { path: '/admin/nfc-subscriptions', icon: CalendarClock, label: 'Abonnements NFC', permission: 'primary_admin_only' },
   { path: '/admin/settings', icon: Settings, label: 'Paramètres', permission: 'settings.view' },
   { path: '/admin/my-account', icon: UserCheck, label: 'Mon compte' },
 ];
@@ -228,6 +227,7 @@ export default function AdminLayout({ children }) {
             {visibleNavItems.find(n => n.path === location.pathname)?.label || 'Admin Panel'}
           </h1>
           <div className="flex items-center gap-2">
+            <AppearanceSwitcher />
             <div className="w-2 h-2 bg-primary rounded-full animate-pulse" />
             <span className="text-xs text-muted-foreground hidden sm:inline">Système actif</span>
           </div>

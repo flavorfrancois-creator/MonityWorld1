@@ -43,7 +43,9 @@ export default function AdminVirtualCards() {
     currency: 'USD',
     initial_balance: 0,
     limit: 1000,
-    nfc_serial_number: ''
+    nfc_serial_number: '',
+    card_pin: '',
+    nfc_card_type: 'basic'
   });
   const [creatingStandalone, setCreatingStandalone] = useState(false);
 
@@ -160,11 +162,16 @@ export default function AdminVirtualCards() {
       toast.error('Entrez un nom pour la carte');
       return;
     }
+    if (standaloneForm.nfc_serial_number && standaloneForm.card_pin.length !== 4) {
+      toast.error('Le PIN à 4 chiffres est requis pour une carte NFC physique');
+      return;
+    }
     setCreatingStandalone(true);
     try {
       const res = await API.post('/admin/virtual-cards/standalone', {
         ...standaloneForm,
-        nfc_serial_number: standaloneForm.nfc_serial_number || null
+        nfc_serial_number: standaloneForm.nfc_serial_number || null,
+        card_pin: standaloneForm.card_pin || null
       });
       toast.success(res.data.message);
       if (res.data.card.printed_card_number) {
@@ -176,7 +183,7 @@ export default function AdminVirtualCards() {
         });
       }
       setShowCreateStandalone(false);
-      setStandaloneForm({ name: '', currency: 'USD', initial_balance: 0, limit: 1000, nfc_serial_number: '' });
+      setStandaloneForm({ name: '', currency: 'USD', initial_balance: 0, limit: 1000, nfc_serial_number: '', card_pin: '', nfc_card_type: 'basic' });
       fetchCards();
     } catch (e) {
       toast.error(e.response?.data?.detail || 'Erreur');
@@ -228,12 +235,12 @@ export default function AdminVirtualCards() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground" style={{ fontFamily: 'Manrope' }}>Gestion des Cartes Virtuelles</h1>
+          <h1 className="text-2xl font-bold text-foreground" style={{ fontFamily: 'Manrope' }}>Cartes (virtuelles et NFC)</h1>
           <p className="text-sm text-muted-foreground">{total} cartes au total</p>
         </div>
         <Button onClick={() => setShowCreateStandalone(true)} data-testid="create-standalone-btn">
           <Plus size={16} className="mr-2" />
-          Créer Carte Standalone
+          Créer une carte
         </Button>
       </div>
 
@@ -426,13 +433,13 @@ export default function AdminVirtualCards() {
           <DialogHeader>
             <DialogTitle style={{ fontFamily: 'Manrope' }} className="flex items-center gap-2">
               <Plus size={18} className="text-primary" />
-              Créer Carte Standalone
+              Créer une carte
             </DialogTitle>
           </DialogHeader>
           
           <div className="space-y-4">
             <div className="bg-blue-500/10 border border-blue-500/20 rounded-lg p-3 text-sm text-blue-400">
-              Une carte standalone fonctionne sans compte utilisateur. Elle peut être rechargée et utilisée directement.
+              Une carte fonctionne sans compte utilisateur (virtuelle ou NFC : même produit). Elle peut être rechargée et utilisée directement.
             </div>
 
             <div className="space-y-2">
@@ -451,7 +458,7 @@ export default function AdminVirtualCards() {
                 <Select value={standaloneForm.currency} onValueChange={(v) => setStandaloneForm({ ...standaloneForm, currency: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {['USD', 'EUR', 'XAF', 'XOF', 'CDF'].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    {['USD', 'EUR', 'XAF', 'XOF', 'CDF', 'NGN', 'KES', 'ZAR', 'GBP'].map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -486,6 +493,30 @@ export default function AdminVirtualCards() {
               <p className="text-xs text-muted-foreground">
                 Si fourni, un numéro à 16 chiffres sera généré pour l'impression
               </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label className="text-sm text-foreground">Type de carte</Label>
+                <Select value={standaloneForm.nfc_card_type} onValueChange={(v) => setStandaloneForm({ ...standaloneForm, nfc_card_type: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="basic">Basique</SelectItem>
+                    <SelectItem value="standard">Standard</SelectItem>
+                    <SelectItem value="premium">Premium</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-sm text-foreground">PIN (4 chiffres){standaloneForm.nfc_serial_number ? ' *' : ''}</Label>
+                <Input
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="0000"
+                  value={standaloneForm.card_pin}
+                  onChange={(e) => setStandaloneForm({ ...standaloneForm, card_pin: e.target.value.replace(/\D/g, '') })}
+                />
+              </div>
             </div>
 
             <div className="flex gap-3 pt-2">

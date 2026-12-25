@@ -1282,6 +1282,11 @@ async def register(req: RegisterReq):
     
     # Get country config for default currencies
     default_currency, secondary_currency = get_default_currencies(req.country)
+    country_doc = await db.countries.find_one({"code": req.country.upper()}, {"currency_code": 1})
+    if country_doc and country_doc.get("currency_code"):
+        default_currency = country_doc["currency_code"]
+        if secondary_currency == default_currency:
+            secondary_currency = "USD" if default_currency != "USD" else "EUR"
     
     otp = gen_otp()
     uid = gen_id()
@@ -5755,6 +5760,27 @@ CURRENCIES_SEED = [
     {"code": "BWP", "name": "Pula Botswanais", "symbol": "P", "rate_to_usd": 13.5},
     {"code": "MUR", "name": "Roupie Mauricienne", "symbol": "Rs", "rate_to_usd": 45.0},
     {"code": "SCR", "name": "Roupie Seychelloise", "symbol": "SR", "rate_to_usd": 13.5},
+    {"code": "BIF", "name": "Franc Burundais", "symbol": "FBu", "rate_to_usd": 2850.0},
+    {"code": "CVE", "name": "Escudo Cap-Verdien", "symbol": "Esc", "rate_to_usd": 100.0},
+    {"code": "DJF", "name": "Franc Djiboutien", "symbol": "Fdj", "rate_to_usd": 177.0},
+    {"code": "ERN", "name": "Nakfa Érythréen", "symbol": "Nfk", "rate_to_usd": 15.0},
+    {"code": "GMD", "name": "Dalasi Gambien", "symbol": "D", "rate_to_usd": 67.0},
+    {"code": "GNF", "name": "Franc Guinéen", "symbol": "FG", "rate_to_usd": 8600.0},
+    {"code": "KMF", "name": "Franc Comorien", "symbol": "CF", "rate_to_usd": 450.0},
+    {"code": "LRD", "name": "Dollar Libérien", "symbol": "L$", "rate_to_usd": 192.0},
+    {"code": "LSL", "name": "Loti Lesothan", "symbol": "L", "rate_to_usd": 18.5},
+    {"code": "LYD", "name": "Dinar Libyen", "symbol": "LD", "rate_to_usd": 4.8},
+    {"code": "MGA", "name": "Ariary Malgache", "symbol": "Ar", "rate_to_usd": 4500.0},
+    {"code": "MRU", "name": "Ouguiya Mauritanien", "symbol": "UM", "rate_to_usd": 40.0},
+    {"code": "MWK", "name": "Kwacha Malawien", "symbol": "MK", "rate_to_usd": 1680.0},
+    {"code": "NAD", "name": "Dollar Namibien", "symbol": "N$", "rate_to_usd": 18.5},
+    {"code": "SDG", "name": "Livre Soudanaise", "symbol": "SDG", "rate_to_usd": 600.0},
+    {"code": "SLL", "name": "Leone Sierra-Léonais", "symbol": "Le", "rate_to_usd": 22000.0},
+    {"code": "SOS", "name": "Shilling Somalien", "symbol": "Sh", "rate_to_usd": 570.0},
+    {"code": "SSP", "name": "Livre Sud-Soudanaise", "symbol": "SSP", "rate_to_usd": 1300.0},
+    {"code": "STN", "name": "Dobra Santoméen", "symbol": "Db", "rate_to_usd": 22.8},
+    {"code": "SZL", "name": "Lilangeni Swazi", "symbol": "L", "rate_to_usd": 18.5},
+    {"code": "ZWL", "name": "Dollar Zimbabwéen", "symbol": "Z$", "rate_to_usd": 13.5},
 ]
 
 COUNTRIES_SEED = [
@@ -5842,6 +5868,17 @@ async def startup():
     app.state.startup_task = asyncio.create_task(_runner())
 
 
+async def _dedupe_by_code(coll):
+    """Supprime les doublons d'un même `code` (garde le plus ancien document)."""
+    seen = set()
+    async for doc in coll.find({}, {"code": 1}).sort("_id", 1):
+        code = doc.get("code")
+        if code in seen:
+            await coll.delete_one({"_id": doc["_id"]})
+        else:
+            seen.add(code)
+
+
 async def _startup_tasks():
     # Les données marchands héritées se purgent avec backend/scripts/purge_merchant_data.py (export zip + --confirm).
 
@@ -5852,15 +5889,23 @@ async def _startup_tasks():
     except Exception as e:
         logger.warning(f"Object storage init deferred: {e}")
     
-    # Seed currencies
+    # Seed currencies / countries (sans doublons, même avec plusieurs workers)
+    for coll in (db.currencies, db.countries):
+        await _dedupe_by_code(coll)
+        try:
+            await coll.create_index("code", unique=True)
+        except Exception as e:
+            logger.warning(f"Index unique code non créé: {e}")
     for cur in CURRENCIES_SEED:
-        if not await db.currencies.find_one({"code": cur["code"]}):
-            await db.currencies.insert_one({"id": gen_id(), "is_active": True, "last_updated": now_iso(), **cur})
-    
-    # Seed countries
+        await db.currencies.update_one(
+            {"code": cur["code"]},
+            {"$setOnInsert": {"id": gen_id(), "is_active": True, "last_updated": now_iso(), **cur}},
+            upsert=True)
     for country in COUNTRIES_SEED:
-        if not await db.countries.find_one({"code": country["code"]}):
-            await db.countries.insert_one({"id": gen_id(), "is_active": True, "created_at": now_iso(), **country})
+        await db.countries.update_one(
+            {"code": country["code"]},
+            {"$setOnInsert": {"id": gen_id(), "is_active": True, "created_at": now_iso(), **country}},
+            upsert=True)
 
     # One-time migration: some states had been configured with two accepted
     # currencies (their own + a secondary one, e.g. USD/EUR). Reset every
