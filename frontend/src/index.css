@@ -155,3 +155,19 @@ html[data-interface="confort"] { font-size: 17.5px; }
 html[data-accent="bleu"] { --primary: 217 91% 55%; --primary-foreground: 0 0% 100%; --ring: 217 91% 45%; }
 html[data-accent="violet"] { --primary: 262 83% 62%; --primary-foreground: 0 0% 100%; --ring: 262 83% 50%; }
 html[data-accent="orange"] { --primary: 25 95% 53%; --primary-foreground: 25 90% 10%; --ring: 25 95% 43%; }
+
+/* Couleur secondaire du dégradé (design Analytics) */
+html { --primary-2: 160 80% 38%; }
+html[data-accent="bleu"] { --primary-2: 262 83% 62%; }
+html[data-accent="violet"] { --primary-2: 330 80% 60%; }
+html[data-accent="orange"] { --primary-2: 340 85% 55%; }
+
+/* Tableau de bord admin : cartes plus douces (tous les designs) */
+.admin-dash [class*="rounded-xl"][class*="bg-card"] { border-radius: 1.5rem; box-shadow: 0 8px 24px -16px hsl(var(--foreground) / 0.35); }
+.admin-dash [class*="bg-secondary/30"] { border-radius: 1rem; }
+
+/* Design Analytics : barre latérale sombre et cartes très arrondies */
+html[data-dashboard="analytics"] .admin-sidebar { background: hsl(235 40% 7%); color: #e5e7eb; border-right: 0; border-radius: 0 1.75rem 1.75rem 0; }
+html[data-dashboard="analytics"] .admin-sidebar * { border-color: hsl(235 20% 16%); }
+html[data-dashboard="analytics"] .admin-sidebar [class*="text-muted-foreground"] { color: #9ca3af; }
+html[data-dashboard="analytics"] .admin-dash [class*="rounded-xl"][class*="bg-card"] { border-radius: 2rem; border-color: transparent; }

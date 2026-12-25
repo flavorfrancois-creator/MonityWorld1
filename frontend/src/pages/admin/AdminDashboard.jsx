@@ -12,6 +12,8 @@ import {
 import { Button } from '../../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Badge } from '../../components/ui/badge';
+import AnalyticsHero from '../../components/AnalyticsHero';
+import { loadAppearance } from '../../utils/appearance';
 import { AssignmentRequestButton, AssignmentRequestsInbox } from '../../components/AssignmentRequests';
 
 const CHART_COLORS = ['#22c55e', '#3b82f6', '#eab308', '#ef4444', '#8b5cf6', '#f97316', '#06b6d4', '#ec4899'];
@@ -209,7 +211,7 @@ export default function AdminDashboard() {
   ];
 
   return (
-    <div className="p-4 lg:p-6 space-y-6">
+    <div className="p-4 lg:p-6 space-y-6 admin-dash">
       <AssignmentRequestsInbox />
       {!user?.is_super_admin && !['primary_admin','secondary_primary_admin'].includes(user?.role) && <AssignmentRequestButton />}
       {/* Country Filter Header */}
@@ -264,7 +266,10 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Metric Cards */}
+      {loadAppearance().dashboard === 'analytics' ? (
+        <AnalyticsHero stats={stats} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
+      ) : (
+      /* Metric Cards */
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 animate-fade-in-up">
         {metrics.map(({ label, value, icon: Icon, color, bg, urgent }) => (
           <div key={label} className={`bg-card border rounded-xl p-5 ${urgent ? 'border-yellow-500/30' : 'border-border'}`} data-testid={`metric-${label.toLowerCase().replace(/\s+/g, '-')}`}>
@@ -279,6 +284,7 @@ export default function AdminDashboard() {
           </div>
         ))}
       </div>
+      )}
 
       {/* Recorded net profit */}
       <section className="space-y-4" data-testid="net-profit-section">

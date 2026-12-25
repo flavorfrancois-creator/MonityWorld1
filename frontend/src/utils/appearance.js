@@ -12,8 +12,31 @@ export const ACCENTS = [
   { id: 'orange', label: 'Orange', swatch: 'hsl(25 95% 53%)' },
 ];
 
+export const DASHBOARDS = [
+  { id: 'classique', label: 'Classique', desc: 'Tableau de bord actuel, version adoucie' },
+  { id: 'analytics', label: 'Analytics', desc: 'Carte vedette, anneau et barre latérale sombre' },
+];
+
 const KEY = 'monity_appearance';
-const DEFAULTS = { interface: 'sombre', accent: 'vert' };
+const DEFAULTS = { interface: 'sombre', accent: 'vert', dashboard: 'classique', custom: null };
+
+export function hexToHsl(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  let h = 0, sat = 0;
+  if (max !== min) {
+    const d = max - min;
+    sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+  }
+  return { h: Math.round(h), s: Math.round(sat * 100), l: Math.round(l * 100) };
+}
 
 export function loadAppearance() {
   try {
@@ -21,6 +44,8 @@ export function loadAppearance() {
     return {
       interface: INTERFACES.some(i => i.id === v.interface) ? v.interface : DEFAULTS.interface,
       accent: ACCENTS.some(a => a.id === v.accent) ? v.accent : DEFAULTS.accent,
+      dashboard: DASHBOARDS.some(d => d.id === v.dashboard) ? v.dashboard : DEFAULTS.dashboard,
+      custom: hexToHsl(v.custom) ? v.custom : null,
     };
   } catch {
     return { ...DEFAULTS };
@@ -31,6 +56,17 @@ export function applyAppearance(a) {
   const el = document.documentElement;
   el.setAttribute('data-interface', a.interface);
   el.setAttribute('data-accent', a.accent);
+  el.setAttribute('data-dashboard', a.dashboard || 'classique');
+  const hsl = hexToHsl(a.custom);
+  const props = ['--primary', '--primary-foreground', '--ring', '--primary-2'];
+  if (hsl) {
+    el.style.setProperty('--primary', `${hsl.h} ${hsl.s}% ${hsl.l}%`);
+    el.style.setProperty('--primary-foreground', hsl.l > 60 ? '0 0% 8%' : '0 0% 100%');
+    el.style.setProperty('--ring', `${hsl.h} ${hsl.s}% ${Math.max(hsl.l - 10, 10)}%`);
+    el.style.setProperty('--primary-2', `${(hsl.h + 40) % 360} ${hsl.s}% ${hsl.l}%`);
+  } else {
+    props.forEach(pr => el.style.removeProperty(pr));
+  }
 }
 
 export function saveAppearance(a) {
