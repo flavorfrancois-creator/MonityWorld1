@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import AppearanceSwitcher from './AppearanceSwitcher';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -238,7 +237,6 @@ export default function Layout({ children }) {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <AppearanceSwitcher />
             {/* Notifications Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
