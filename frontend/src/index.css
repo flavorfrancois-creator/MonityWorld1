@@ -171,3 +171,8 @@ html[data-dashboard="analytics"] .admin-sidebar { background: hsl(235 40% 7%); c
 html[data-dashboard="analytics"] .admin-sidebar * { border-color: hsl(235 20% 16%); }
 html[data-dashboard="analytics"] .admin-sidebar [class*="text-muted-foreground"] { color: #9ca3af; }
 html[data-dashboard="analytics"] .admin-dash [class*="rounded-xl"][class*="bg-card"] { border-radius: 2rem; border-color: transparent; }
+
+/* Design Glass : verre lavande */
+.glass-card { background: hsl(var(--card) / .6); backdrop-filter: blur(14px); border: 1px solid hsl(var(--primary) / .15); border-radius: 1.75rem; box-shadow: 0 10px 30px -15px hsl(var(--primary) / .35); }
+html[data-dashboard="glass"] .admin-sidebar { background: linear-gradient(180deg, hsl(var(--primary) / .12), hsl(var(--primary-2, var(--primary)) / .08)); backdrop-filter: blur(14px); border-radius: 0 1.75rem 1.75rem 0; }
+html[data-dashboard="glass"] .admin-dash { background: radial-gradient(circle at 80% 0%, hsl(var(--primary) / .12), transparent 55%); }

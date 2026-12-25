@@ -15,6 +15,7 @@ export const ACCENTS = [
 export const DASHBOARDS = [
   { id: 'classique', label: 'Classique', desc: 'Tableau de bord actuel, version adoucie' },
   { id: 'analytics', label: 'Analytics', desc: 'Carte vedette, anneau et barre latérale sombre' },
+  { id: 'glass', label: 'Glass', desc: 'Verre lavande, salutation, calendrier et listes' },
 ];
 
 const KEY = 'monity_appearance';
