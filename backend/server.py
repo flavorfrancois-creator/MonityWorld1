@@ -5675,7 +5675,10 @@ app.include_router(admin_countries_router)
 app.include_router(mobile_compat_router)
 app.include_router(sms_gateway_router)
 
-app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','), allow_methods=["*"], allow_headers=["*"])
+from utils.security import SecurityMiddleware
+app.add_middleware(SecurityMiddleware)
+_cors = [o.strip() for o in os.environ.get('CORS_ORIGINS', '*').split(',')]
+app.add_middleware(CORSMiddleware, allow_credentials=('*' not in _cors), allow_origins=_cors, allow_methods=["*"], allow_headers=["*"])
 
 
 @app.get("/")
