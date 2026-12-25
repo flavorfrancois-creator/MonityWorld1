@@ -26,3 +26,7 @@ def test_all_designs_known_to_frontend():
     src = open(os.path.join(os.path.dirname(__file__), "../../frontend/src/utils/appearance.js")).read()
     for d in cd.DESIGNS:
         assert f"id: '{d}'" in src
+
+
+def test_routes_are_under_api_prefix():
+    assert all(r.path.startswith("/api/") for r in cd.router.routes)

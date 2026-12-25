@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from database import db, get_admin, get_current_user, now_iso
 from rbac import can_access_country
 
-router = APIRouter()
+router = APIRouter(prefix="/api")
 
 DESIGNS = ["classique", "analytics", "glass", "pulse", "pastel", "cyber", "frost"]
 DEFAULT_KEY = "ALL"  # design de repli pour les pays sans choix
