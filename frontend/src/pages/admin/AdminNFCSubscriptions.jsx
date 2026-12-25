@@ -41,17 +41,6 @@ export default function AdminNFCSubscriptions() {
     is_active: true
   });
   
-  // Create NFC card modal
-  const [showCreateCard, setShowCreateCard] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    name: '',
-    currency: 'USD',
-    initial_balance: 0,
-    limit: 1000,
-    nfc_serial_number: '',
-    card_pin: '',
-    nfc_card_type: 'basic'
-  });
   const [actionLoading, setActionLoading] = useState(false);
 
   const fetchExpiredCards = useCallback(async () => {
@@ -101,33 +90,6 @@ export default function AdminNFCSubscriptions() {
       setShowFeeModal(false);
       setFeeForm({ country_code: '', card_type: 'basic', annual_fee: 10, currency: 'USD', is_active: true });
       fetchFees();
-    } catch (err) {
-      toast.error(err.response?.data?.detail || 'Erreur');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
-  const createNFCCard = async () => {
-    if (!createForm.name || !createForm.card_pin || createForm.card_pin.length !== 4) {
-      toast.error('Nom et PIN (4 chiffres) requis');
-      return;
-    }
-    
-    setActionLoading(true);
-    try {
-      const res = await API.post('/admin/nfc-cards/create', createForm);
-      toast.success(res.data.message);
-      setShowCreateCard(false);
-      setCreateForm({
-        name: '',
-        currency: 'USD',
-        initial_balance: 0,
-        limit: 1000,
-        nfc_serial_number: '',
-        card_pin: '',
-        nfc_card_type: 'basic'
-      });
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Erreur');
     } finally {
@@ -205,11 +167,8 @@ export default function AdminNFCSubscriptions() {
           <h2 className="text-xl font-bold text-foreground flex items-center gap-2" style={{fontFamily:'Manrope'}}>
             <CreditCard className="text-primary" /> Cartes NFC & Abonnements
           </h2>
-          <p className="text-sm text-muted-foreground mt-1">Gerez les cartes NFC, validites et abonnements annuels</p>
+          <p className="text-sm text-muted-foreground mt-1">Validites et abonnements annuels. La creation de carte se fait dans l'onglet Cartes.</p>
         </div>
-        <Button onClick={() => setShowCreateCard(true)} className="btn-primary-glow" data-testid="create-nfc-card-btn">
-          <Plus size={16} className="mr-2" /> Creer Carte NFC
-        </Button>
       </div>
 
       {/* Stats */}
@@ -408,109 +367,6 @@ export default function AdminNFCSubscriptions() {
               <Button className="flex-1 btn-primary-glow" onClick={saveFee} disabled={actionLoading}>
                 {actionLoading && <Loader2 size={16} className="mr-2 animate-spin" />}
                 Enregistrer
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Create Card Modal */}
-      {showCreateCard && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-          <div className="bg-card border border-border rounded-xl p-6 w-full max-w-lg animate-scale-in">
-            <h3 className="text-lg font-semibold text-foreground mb-4">Creer Carte NFC</h3>
-            
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>Nom de la Carte *</Label>
-                <Input 
-                  placeholder="Ma Carte NFC"
-                  value={createForm.name}
-                  onChange={(e) => setCreateForm({...createForm, name: e.target.value})}
-                />
-              </div>
-              
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Code PIN (4 chiffres) *</Label>
-                  <Input 
-                    type="password"
-                    placeholder="****"
-                    maxLength={4}
-                    value={createForm.card_pin}
-                    onChange={(e) => setCreateForm({...createForm, card_pin: e.target.value.replace(/\D/g, '')})}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Type de Carte</Label>
-                  <Select value={createForm.nfc_card_type} onValueChange={(v) => setCreateForm({...createForm, nfc_card_type: v})}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CARD_TYPES.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              
-              <div className="space-y-2">
-                <Label>Numero de Serie NFC (optionnel)</Label>
-                <Input 
-                  placeholder="05:G8:5F:54:22:75:Y5"
-                  value={createForm.nfc_serial_number}
-                  onChange={(e) => setCreateForm({...createForm, nfc_serial_number: e.target.value.toUpperCase()})}
-                />
-              </div>
-              
-              <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-2">
-                  <Label>Devise</Label>
-                  <Select value={createForm.currency} onValueChange={(v) => setCreateForm({...createForm, currency: v})}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="USD">USD</SelectItem>
-                      <SelectItem value="EUR">EUR</SelectItem>
-                      <SelectItem value="XAF">XAF</SelectItem>
-                      <SelectItem value="CDF">CDF</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Solde Initial</Label>
-                  <Input 
-                    type="number"
-                    value={createForm.initial_balance}
-                    onChange={(e) => setCreateForm({...createForm, initial_balance: parseFloat(e.target.value) || 0})}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Limite</Label>
-                  <Input 
-                    type="number"
-                    value={createForm.limit}
-                    onChange={(e) => setCreateForm({...createForm, limit: parseFloat(e.target.value) || 0})}
-                  />
-                </div>
-              </div>
-              
-              <div className="p-3 bg-secondary/30 rounded-lg text-sm text-muted-foreground">
-                <p><strong>Validite carte:</strong> 3 ans (non renouvelable)</p>
-                <p><strong>Abonnement:</strong> 1 an (renouvelable)</p>
-              </div>
-            </div>
-            
-            <div className="flex gap-3 mt-6">
-              <Button variant="outline" className="flex-1" onClick={() => setShowCreateCard(false)}>
-                Annuler
-              </Button>
-              <Button className="flex-1 btn-primary-glow" onClick={createNFCCard} disabled={actionLoading}>
-                {actionLoading && <Loader2 size={16} className="mr-2 animate-spin" />}
-                Creer la Carte
               </Button>
             </div>
           </div>

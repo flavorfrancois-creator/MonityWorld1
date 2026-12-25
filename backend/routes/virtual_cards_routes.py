@@ -574,54 +574,9 @@ async def admin_associate_nfc(card_id: str, req: NFCAssociationReq, adm=Depends(
 
 @router.post("/admin/virtual-cards/standalone")
 async def admin_create_standalone_card(req: StandaloneCardReq, adm=Depends(get_admin)):
-    """Create a standalone virtual card (without user account)"""
-    barcode = gen_barcode()
-    nfc_code = gen_nfc_code()
-    
-    # Validate NFC serial if provided
-    nfc_serial = None
-    printed_card_number = None
-    if req.nfc_serial_number:
-        if not validate_nfc_serial(req.nfc_serial_number):
-            raise HTTPException(400, "Format du numéro de série NFC invalide")
-        existing = await db.virtual_cards.find_one({"nfc_serial_number": req.nfc_serial_number.upper()})
-        if existing:
-            raise HTTPException(400, "Ce numéro de série NFC est déjà utilisé")
-        nfc_serial = req.nfc_serial_number.upper()
-        printed_card_number = gen_printed_card_number()
-        while await db.virtual_cards.find_one({"printed_card_number": printed_card_number}):
-            printed_card_number = gen_printed_card_number()
-    
-    doc = {
-        "id": gen_id(),
-        "user_id": None,  # No user associated
-        "owner_name": None,
-        "name": req.name,
-        "barcode": barcode,
-        "nfc_code": nfc_code,
-        "nfc_serial_number": nfc_serial,
-        "printed_card_number": printed_card_number,
-        "currency": req.currency.upper(),
-        "balance": req.initial_balance,
-        "limit": req.limit,
-        "can_send": True,
-        "can_receive": True,
-        "auto_recharge": False,
-        "status": "approved",  # Auto-approved for standalone
-        "is_locked": False,
-        "is_physical": nfc_serial is not None,
-        "is_standalone": True,
-        "created_by_admin": adm["id"],
-        "created_at": now_iso()
-    }
-    await db.virtual_cards.insert_one(doc)
-    doc.pop("_id", None)
-    
-    return {
-        "message": "Carte standalone créée",
-        "card": doc,
-        "info": "Cette carte peut être rechargée et utilisée sans compte. Le numéro imprimé permet de l'associer lors de la création d'un compte."
-    }
+    """Create a standalone card (virtual or NFC: same product, same creation logic)"""
+    from routes.nfc_bank_cards import create_card_document
+    return await create_card_document(req, adm, activity="standalone_card_create")
 
 
 @router.get("/admin/virtual-cards/standalone")

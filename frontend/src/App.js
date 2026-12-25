@@ -36,8 +36,6 @@ import AdminCountryServices from './pages/admin/AdminCountryServices';
 import AdminEcommerceService from './pages/admin/AdminEcommerceService';
 import AdminPartners from './pages/admin/AdminPartners';
 import AdminPartnerRates from './pages/admin/AdminPartnerRates';
-import AdminNFCCardLimits from './pages/admin/AdminNFCCardLimits';
-import AdminVirtualCards from './pages/admin/AdminVirtualCards';
 import AdminAdministrators from './pages/admin/AdminAdministrators';
 import AdminSettings from './pages/admin/AdminSettings';
 import MyAccountPanel from './components/MyAccountPanel';
@@ -49,7 +47,7 @@ import AdminAccountingExport from './pages/admin/AdminAccountingExport';
 import AdminKYCDashboard from './pages/admin/AdminKYCDashboard';
 import AdminWhatsapp from './pages/admin/AdminWhatsapp';
 import AdminBankCards from './pages/admin/AdminBankCards';
-import AdminNFCSubscriptions from './pages/admin/AdminNFCSubscriptions';
+import AdminCards from './pages/admin/AdminCards';
 import AdminApiIntegrations from './pages/admin/AdminApiIntegrations';
 import AdminLoginPage from './pages/admin/AdminLoginPage';
 import AdminClientDeposit from './pages/admin/AdminClientDeposit';
@@ -124,8 +122,9 @@ function AppRoutes() {
       <Route path="/admin/country-currencies" element={<AdminRoute><AdminLayout><AdminCountryCurrencies /></AdminLayout></AdminRoute>} />
       <Route path="/admin/partners" element={<AdminRoute><AdminLayout><AdminPartners /></AdminLayout></AdminRoute>} />
       <Route path="/admin/partner-rates" element={<AdminRoute><AdminLayout><AdminPartnerRates /></AdminLayout></AdminRoute>} />
-      <Route path="/admin/nfc-limits" element={<AdminRoute><AdminLayout><AdminNFCCardLimits /></AdminLayout></AdminRoute>} />
-      <Route path="/admin/virtual-cards" element={<AdminRoute><AdminLayout><AdminVirtualCards /></AdminLayout></AdminRoute>} />
+      <Route path="/admin/cards" element={<AdminRoute><AdminLayout><AdminCards /></AdminLayout></AdminRoute>} />
+      <Route path="/admin/nfc-limits" element={<Navigate to="/admin/cards?tab=limits" replace />} />
+      <Route path="/admin/virtual-cards" element={<Navigate to="/admin/cards" replace />} />
       <Route path="/admin/analytics" element={<AdminRoute><AdminLayout><AdminAnalytics /></AdminLayout></AdminRoute>} />
       <Route path="/admin/administrators" element={<AdminRoute><AdminLayout><AdminAdministrators /></AdminLayout></AdminRoute>} />
       <Route path="/admin/client-deposit" element={<AdminRoute><AdminLayout><AdminClientDeposit /></AdminLayout></AdminRoute>} />
@@ -134,7 +133,7 @@ function AppRoutes() {
       <Route path="/admin/accounting" element={<AdminRoute><AdminLayout><AdminAccountingExport /></AdminLayout></AdminRoute>} />
       <Route path="/admin/whatsapp" element={<AdminRoute><AdminLayout><AdminWhatsapp /></AdminLayout></AdminRoute>} />
       <Route path="/admin/bank-cards" element={<AdminRoute><AdminLayout><AdminBankCards /></AdminLayout></AdminRoute>} />
-      <Route path="/admin/nfc-subscriptions" element={<AdminRoute><AdminLayout><AdminNFCSubscriptions /></AdminLayout></AdminRoute>} />
+      <Route path="/admin/nfc-subscriptions" element={<Navigate to="/admin/cards?tab=subscriptions" replace />} />
       <Route path="/admin/api-integrations" element={<AdminRoute><AdminLayout><AdminApiIntegrations /></AdminLayout></AdminRoute>} />
       <Route path="/admin/settings" element={<AdminRoute><AdminLayout><AdminSettings /></AdminLayout></AdminRoute>} />
       <Route path="/admin/my-account" element={<AdminRoute><AdminLayout><div className="max-w-2xl space-y-4"><h1 className="text-2xl font-bold">Mon compte</h1><MyAccountPanel basics /></div></AdminLayout></AdminRoute>} />

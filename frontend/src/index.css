@@ -139,3 +139,19 @@
     transform: scale(1);
   }
 }
+
+/* Interfaces interchangeables et couleurs d'accent (voir utils/appearance.js) */
+html[data-interface="clair"] {
+  --background: 0 0% 98%; --foreground: 240 10% 8%;
+  --card: 0 0% 100%; --card-foreground: 240 10% 8%;
+  --popover: 0 0% 100%; --popover-foreground: 240 10% 8%;
+  --secondary: 240 5% 94%; --secondary-foreground: 240 10% 8%;
+  --muted: 240 5% 94%; --muted-foreground: 240 4% 40%;
+  --accent: 240 5% 92%; --accent-foreground: 240 10% 8%;
+  --border: 240 6% 86%; --input: 240 6% 86%;
+}
+html[data-interface="compact"] { font-size: 14px; --radius: 0.5rem; }
+html[data-interface="confort"] { font-size: 17.5px; }
+html[data-accent="bleu"] { --primary: 217 91% 55%; --primary-foreground: 0 0% 100%; --ring: 217 91% 45%; }
+html[data-accent="violet"] { --primary: 262 83% 62%; --primary-foreground: 0 0% 100%; --ring: 262 83% 50%; }
+html[data-accent="orange"] { --primary: 25 95% 53%; --primary-foreground: 25 90% 10%; --ring: 25 95% 43%; }

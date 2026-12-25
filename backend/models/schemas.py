@@ -270,6 +270,8 @@ class StandaloneCardReq(BaseModel):
     initial_balance: float = 0.0
     limit: float = 1000.0
     nfc_serial_number: Optional[str] = None  # Can be added later
+    card_pin: Optional[str] = None  # 4 chiffres, obligatoire avec un numéro de série NFC
+    nfc_card_type: str = "basic"  # basic, standard, premium
 
 
 class ManagerRechargeReq(BaseModel):
