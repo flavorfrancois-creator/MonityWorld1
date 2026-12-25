@@ -1,4 +1,3 @@
-import AppearanceSwitcher from './AppearanceSwitcher';
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -227,7 +226,6 @@ export default function AdminLayout({ children }) {
             {visibleNavItems.find(n => n.path === location.pathname)?.label || 'Admin Panel'}
           </h1>
           <div className="flex items-center gap-2">
-            <AppearanceSwitcher />
             <div className="w-2 h-2 bg-primary rounded-full animate-pulse" />
             <span className="text-xs text-muted-foreground hidden sm:inline">Système actif</span>
           </div>

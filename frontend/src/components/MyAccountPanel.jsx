@@ -7,8 +7,9 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
+import AppearanceSwitcher from './AppearanceSwitcher';
 import { AssignmentRequestButton, AssignmentRequestsInbox } from './AssignmentRequests';
-import { Camera, Eye, EyeOff, Hash, Lock, Mail, Phone, Trash2, User } from 'lucide-react';
+import { Camera, Eye, EyeOff, Hash, Lock, Palette, Mail, Phone, Trash2, User } from 'lucide-react';
 
 const errMsg = (e, fallback) => e?.response?.data?.detail || fallback;
 const imageUrl = (p) => (p ? (p.startsWith('http') ? p : `${process.env.REACT_APP_BACKEND_URL || ''}${p}`) : undefined);
@@ -97,6 +98,15 @@ export default function MyAccountPanel({ basics = true }) {
 
   return (
     <div className="space-y-6" data-testid="my-account-panel">
+      <Card data-testid="appearance-card">
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <Palette size={18} className="text-primary" />
+            <div><CardTitle className="text-base">Apparence</CardTitle><CardDescription className="text-xs">Mode d'affichage et couleur</CardDescription></div>
+          </div>
+        </CardHeader>
+        <CardContent><AppearanceSwitcher /></CardContent>
+      </Card>
       {basics && <AssignmentRequestsInbox />}
       {basics && !user?.is_super_admin && !['primary_admin','secondary_primary_admin'].includes(user?.role) && <AssignmentRequestButton />}
       {basics && (

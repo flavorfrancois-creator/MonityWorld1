@@ -478,10 +478,3 @@ async def admin_bank_card_action(card_id: str, req: BankCardAdminActionReq, adm=
     })
     
     return {"message": message}
-
-
-# === MOBILE PAYMENT API INTEGRATION ===
-
-@router.get("/admin/mobile-operators")
-async def get_mobile_operators(country_code: str = None, adm=Depends(get_admin)):
-    """Get configured mobile payment operators"""
