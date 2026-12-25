@@ -171,3 +171,9 @@ html[data-dashboard="analytics"] .admin-sidebar { background: hsl(235 40% 7%); c
 html[data-dashboard="analytics"] .admin-sidebar * { border-color: hsl(235 20% 16%); }
 html[data-dashboard="analytics"] .admin-sidebar [class*="text-muted-foreground"] { color: #9ca3af; }
 html[data-dashboard="analytics"] .admin-dash [class*="rounded-xl"][class*="bg-card"] { border-radius: 2rem; border-color: transparent; }
+
+/* Design Pulse : cadre violet et cartes blanches */
+.pulse-card { background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 1.5rem; padding: 1.25rem; box-shadow: 0 8px 24px -14px rgb(0 0 0 / .3); }
+html[data-dashboard="pulse"] .admin-sidebar { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); border-right: 0; border-radius: 0 1.75rem 1.75rem 0; }
+html[data-dashboard="pulse"] .admin-sidebar * { border-color: rgb(255 255 255 / .2); }
+html[data-dashboard="pulse"] .admin-sidebar [class*="text-muted-foreground"] { color: rgb(255 255 255 / .75); }

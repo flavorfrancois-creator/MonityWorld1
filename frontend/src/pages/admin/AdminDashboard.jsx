@@ -12,6 +12,7 @@ import {
 import { Button } from '../../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Badge } from '../../components/ui/badge';
+import PulseHero from '../../components/PulseHero';
 import AnalyticsHero from '../../components/AnalyticsHero';
 import { loadAppearance } from '../../utils/appearance';
 import { AssignmentRequestButton, AssignmentRequestsInbox } from '../../components/AssignmentRequests';
@@ -266,7 +267,9 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {loadAppearance().dashboard === 'analytics' ? (
+      {loadAppearance().dashboard === 'pulse' ? (
+        <PulseHero stats={stats} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
+      ) : loadAppearance().dashboard === 'analytics' ? (
         <AnalyticsHero stats={stats} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
       ) : (
       /* Metric Cards */
