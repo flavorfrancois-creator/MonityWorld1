@@ -3,6 +3,8 @@
 Usage (dans le conteneur backend) :
   python scripts/purge_merchant_data.py              # export seul (aucune suppression)
   python scripts/purge_merchant_data.py --confirm    # export, vérification, puis suppression
+  CONFIRM=1 python scripts/purge_merchant_data.py    # équivalent, si l'option n'est pas reconnue
+(tout sur UNE seule ligne)
 """
 import asyncio, json, os, sys, zipfile, datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -39,4 +41,4 @@ async def main(confirm: bool):
         print("supprimé users(merchant)", r.deleted_count)
 
 if __name__ == "__main__":
-    asyncio.run(main("--confirm" in sys.argv))
+    asyncio.run(main("--confirm" in sys.argv or os.environ.get("CONFIRM") == "1"))
