@@ -97,7 +97,22 @@ export default function MyAccountPanel({ basics = true }) {
   };
 
   return (
-    <div className="space-y-6" data-testid="my-account-panel">
+    <div className="space-y-6 my-account" data-testid="my-account-panel">
+      {basics && (
+        <div className="account-hero relative overflow-hidden rounded-3xl p-6 text-white shadow-lg flex items-center gap-4" data-testid="account-hero">
+          <Avatar className="w-20 h-20 ring-4 ring-white/30">
+            <AvatarImage src={imageUrl(user?.profile_image)} />
+            <AvatarFallback className="bg-white/20 text-white text-xl">{(user?.name || '?').slice(0, 2).toUpperCase()}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <p className="text-xl font-bold truncate">{user?.name}</p>
+            <p className="text-sm text-white/80 truncate">{user?.email}</p>
+            <div className="flex flex-wrap gap-2 mt-2 text-xs">
+              <span className="rounded-full bg-white/20 px-3 py-1 capitalize">{(user?.role || '').replace(/_/g, ' ')}</span>
+            </div>
+          </div>
+        </div>
+      )}
       <Card data-testid="appearance-card">
         <CardHeader>
           <div className="flex items-center gap-3">
