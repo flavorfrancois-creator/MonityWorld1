@@ -105,7 +105,7 @@ export default function MyAccountPanel({ basics = true }) {
             <div><CardTitle className="text-base">Apparence</CardTitle><CardDescription className="text-xs">Mode d'affichage et couleur</CardDescription></div>
           </div>
         </CardHeader>
-        <CardContent><AppearanceSwitcher /></CardContent>
+        <CardContent><AppearanceSwitcher showDashboard={['admin','manager','primary_admin','secondary_primary_admin'].includes(user?.role)} /></CardContent>
       </Card>
       {basics && <AssignmentRequestsInbox />}
       {basics && !user?.is_super_admin && !['primary_admin','secondary_primary_admin'].includes(user?.role) && <AssignmentRequestButton />}
