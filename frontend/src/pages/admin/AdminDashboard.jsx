@@ -12,7 +12,10 @@ import {
 import { Button } from '../../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Badge } from '../../components/ui/badge';
+import PulseHero from '../../components/PulseHero';
 import AnalyticsHero from '../../components/AnalyticsHero';
+import { PastelHero, CyberHero, FrostHero } from '../../components/DashboardDesigns';
+import GlassHero from '../../components/GlassHero';
 import { loadAppearance } from '../../utils/appearance';
 import { AssignmentRequestButton, AssignmentRequestsInbox } from '../../components/AssignmentRequests';
 
@@ -266,7 +269,17 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {loadAppearance().dashboard === 'analytics' ? (
+      {loadAppearance().dashboard === 'pastel' ? (
+        <PastelHero stats={stats} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
+      ) : loadAppearance().dashboard === 'cyber' ? (
+        <CyberHero stats={stats} pendingTxs={recentTxs} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
+      ) : loadAppearance().dashboard === 'frost' ? (
+        <FrostHero stats={stats} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
+      ) : loadAppearance().dashboard === 'glass' ? (
+        <GlassHero stats={stats} pendingTxs={recentTxs} onOpenAccount={() => navigate('/admin/my-account')} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
+      ) : loadAppearance().dashboard === 'pulse' ? (
+        <PulseHero stats={stats} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
+      ) : loadAppearance().dashboard === 'analytics' ? (
         <AnalyticsHero stats={stats} onSeePending={() => navigate(`/admin/transactions?status=pending${selectedCountry !== 'ALL' ? `&country=${selectedCountry}` : ''}`)} />
       ) : (
       /* Metric Cards */

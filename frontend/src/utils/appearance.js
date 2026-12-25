@@ -15,6 +15,11 @@ export const ACCENTS = [
 export const DASHBOARDS = [
   { id: 'classique', label: 'Classique', desc: 'Tableau de bord actuel, version adoucie' },
   { id: 'analytics', label: 'Analytics', desc: 'Carte vedette, anneau et barre latérale sombre' },
+  { id: 'glass', label: 'Glass', desc: 'Verre lavande, salutation, calendrier et listes' },
+  { id: 'pulse', label: 'Pulse', desc: 'Cadre violet, anneau, courbes et barres' },
+  { id: 'pastel', label: 'Pastel', desc: 'Cartes pastel, courbes et histogrammes' },
+  { id: 'cyber', label: 'Cyber', desc: 'Noir profond, jauge et cartes KPI' },
+  { id: 'frost', label: 'Frost', desc: 'Verre givré, jauge et indicateurs' },
 ];
 
 const KEY = 'monity_appearance';
